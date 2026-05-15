@@ -1,0 +1,24 @@
+{
+  "scan_results": [
+    {
+      "file": "output/positive/20260514_220933_csv.csv",
+      "findings": [
+        {
+          "type": "tc_kimlik",
+          "value": "39912419020",
+          "location": "test"
+        },
+        {
+          "type": "tc_kimlik",
+          "value": "41491905856",
+          "location": "test"
+        },
+        {
+          "type": "tc_kimlik",
+          "value": "67262849846",
+          "location": "test"
+        }
+      ]
+    }
+  ]
+}

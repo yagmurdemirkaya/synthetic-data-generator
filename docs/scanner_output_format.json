@@ -1,0 +1,52 @@
+{
+  "_comment": "Format that sdg-compare expects from your scanner. Pass this file to: sdg-compare scanner_output.json --truth-dir output",
+  "scan_results": [
+    {
+      "file": "output/positive/musteri.csv",
+      "_comment_file": "Path to the scanned file — relative or absolute, must match what sdg-compare can find a .truth.json for",
+      "findings": [
+        {
+          "type": "tc_kimlik",
+          "_comment_type": "One of: tc_kimlik | kredi_karti | iban | email | telefon | api_key | password",
+          "value": "12345678901",
+          "_comment_value": "The actual value found by the scanner (raw or normalized — comparator normalizes both sides)",
+          "location": "row 3, column TC_Kimlik",
+          "_comment_location": "Optional free text describing where the finding was. Only used in --strict mode."
+        },
+        {
+          "_example": "TRUE POSITIVE — scanner found the correct value, type matches ground truth"
+        }
+      ]
+    },
+    {
+      "file": "output/negative/clean_content.txt",
+      "_comment": "Negative file: expected_findings=0 in truth. Any finding here is counted as FP.",
+      "findings": [
+        {
+          "type": "tc_kimlik",
+          "value": "12345000000",
+          "_example": "FALSE POSITIVE — scanner flagged a value that is NOT in ground truth (expected_findings=0 for this file)"
+        }
+      ]
+    },
+    {
+      "file": "output/positive/deep.json",
+      "_comment": "FALSE NEGATIVE example — scanner found nothing but truth file has sensitive values",
+      "findings": []
+    }
+  ],
+  "_notes": {
+    "matching_rules": "comparator normalizes both sides: strips spaces/dashes from IBAN/credit cards, normalizes fullwidth digits for tc_kimlik, lowercases email",
+    "strict_mode": "run with --strict to also require location_hint to appear somewhere in finding.location",
+    "negative_files": "files with file_category=negative in their truth file: ALL findings count as FP regardless of value",
+    "supported_types": [
+      "tc_kimlik",
+      "kredi_karti",
+      "iban",
+      "email",
+      "telefon",
+      "api_key",
+      "password"
+    ]
+  }
+}
