@@ -1,88 +1,106 @@
-# CLAUDE.md — Synthetic Data Generator Project
+# CLAUDE.md — synthetic-data-generator
 
-> Bu dosyayı her oturumun başında oku. /clear sonrası context sıfırlanır, bu dosya projeyi yeniden anlamana yardımcı olur.
-
----
-
-## Proje Amacı
-
-Hassas veri tarama araçlarını test etmek için karmaşık sentetik veri üreten Python projesi.
-Her üretim işlemi **3 çıktı** üretir:
-
-1. **Karmaşık dosya** — Sentetik hassas veri, karmaşıklık senaryoları uygulanmış halde
-2. **Manifesto** — Hangi senaryoların uygulandığı, batch bilgisi (`output/manifests/`)
-3. **Ground truth** — Karmaşıklık ayıklandığında bulunması gereken temiz veri (`.truth.json`)
-
-```
-output/
-├── positive/
-│   ├── musteri_listesi_A02_B01.csv             ← (1) Karmaşık veri
-│   └── musteri_listesi_A02_B01.csv.truth.json  ← (3) Temiz referans
-└── manifests/
-    └── manifest_20240115_143022.json            ← (2) Senaryo kayıtları
-```
+> Bu dosya her `/clear` sonrası Claude Code'un projeyi yeniden anlaması için okunur.
+> Her prompt başına: "Read CLAUDE.md first, then proceed." yaz.
 
 ---
 
-## Kritik Tasarım Kuralı: Record-Before-Transform
+## Projenin Tek Cümlelik Amacı
 
-**Her generator'da şu sıra ZORUNLU:**
-
-```python
-# 1. Temiz değeri üret
-tc = dp.tc_kimlik()
-
-# 2. Ground truth'a KAYDET (karmaşıklık öncesi)
-self._record_and_get(record_id, 'tc_kimlik', 'tc_kimlik', tc,
-                     'row 5, column TC_Kimlik', scenarios)
-
-# 3. Karmaşıklığı UYGULA (kayıt sonrası)
-noisy_tc = scenario_engine.apply_text_scenario(content, scenario, tc)
-```
-
-Bu kural bozulursa ground truth kirli veri içerir.
+Hassas veri tarama sistemlerini test etmek için karmaşık sentetik veri üretir;
+her üretilen dosyanın yanına **ground truth** (temiz veri referansı) yazar.
 
 ---
 
-## Proje Yapısı
+## Üç Çıktı — Her Zaman Birlikte
+
+```
+output/positive/
+├── musteri.csv                  ← (1) Karmaşık sentetik veri
+└── musteri.csv.truth.json       ← (3) Temiz veri (ground truth)
+
+output/manifests/
+└── manifest_20240115.json       ← (2) Hangi senaryolar kullanıldı
+```
+
+| Çıktı | İçerik | Kullanım |
+|-------|--------|----------|
+| Karmaşık dosya | Senaryolar uygulanmış sahte PII | Scanner'a beslenir |
+| `.truth.json` | Orijinal temiz değerler + nerede + nasıl kurtarılır | Scanner çıktısıyla karşılaştırılır |
+| `manifest_*.json` | Senaryo listesi, dosya meta verileri, ground truth referansı | Raporlama |
+
+---
+
+## Dizin Yapısı
 
 ```
 synthetic-data-generator/
-├── CLAUDE.md                        ← BU DOSYA — her oturumda oku
+├── CLAUDE.md                        ← BU DOSYA — her adımda oku
 ├── config/
-│   ├── settings.py                  ← OUTPUT_DIR, GROUND_TRUTH_SUFFIX, SENSITIVE_PATTERNS
-│   └── complexity_catalog.py        ← 25 senaryonun tanımları
+│   ├── __init__.py
+│   ├── settings.py                  # Yollar, sabitler, SENSITIVE_PATTERNS
+│   └── complexity_catalog.py        # 25 senaryonun tanımları
 ├── src/
+│   ├── __init__.py
 │   ├── core/
-│   │   ├── ground_truth.py          ← GroundTruthRecorder, get_recovery_instruction()
-│   │   ├── scenario_engine.py       ← ScenarioEngine: senaryo seçimi ve uygulama
-│   │   ├── manifest_writer.py       ← ManifestWriter: ground_truth_path dahil
-│   │   └── data_primitives.py       ← TC, IBAN, kredi kartı, API key üreticileri
+│   │   ├── __init__.py
+│   │   ├── data_primitives.py       # TC, IBAN, kredi kartı, API key üreticileri
+│   │   ├── scenario_engine.py       # Senaryo seçimi + metin dönüşümleri
+│   │   ├── ground_truth.py          # GroundTruthRecorder — TEMELDİR
+│   │   └── manifest_writer.py       # ManifestWriter
 │   ├── generators/
-│   │   ├── base_generator.py        ← _record_and_get(), _apply_text_scenarios()
-│   │   ├── text_generator.py        ← TXT, CSV, LOG
-│   │   ├── structured_generator.py  ← JSON, XML, YAML
-│   │   ├── office_generator.py      ← DOCX, XLSX, PDF
-│   │   └── code_generator.py        ← PY, JS, SQL, ENV, INI
+│   │   ├── __init__.py
+│   │   ├── base_generator.py        # _record_and_get() — ALTIN KURAL
+│   │   ├── text_generator.py        # .txt .csv .log
+│   │   ├── structured_generator.py  # .json .xml .yaml
+│   │   ├── office_generator.py      # .docx .xlsx .pdf
+│   │   └── code_generator.py        # .py .js .sql .env .ini
 │   └── validators/
+│       ├── __init__.py
 │       ├── output_validator.py
-│       └── truth_comparator.py      ← Scanner çıktısı vs ground truth karşılaştırma
+│       └── truth_comparator.py      # TruthComparator — scanner karşılaştırıcı
 ├── scripts/
-│   ├── generate.py                  ← CLI: sdg-generate
-│   ├── validate.py                  ← CLI: sdg-validate
-│   └── compare.py                   ← CLI: sdg-compare (YENİ)
-├── output/                          ← .gitignore'da
-│   ├── positive/                    ← .csv + .csv.truth.json çiftleri
-│   ├── negative/                    ← temiz dosyalar + truth (expected_findings=0)
+│   ├── __init__.py
+│   ├── generate.py                  # CLI: sdg-generate
+│   ├── validate.py                  # CLI: sdg-validate
+│   └── compare.py                   # CLI: sdg-compare
+├── output/                          # .gitignore'da — commit'leme
+│   ├── positive/
+│   ├── negative/
 │   ├── edge_cases/
 │   └── manifests/
-└── tests/
-    ├── test_data_primitives.py
-    ├── test_scenario_engine.py
-    ├── test_generators.py
-    ├── test_ground_truth.py         ← EN KRİTİK TESTLER
-    └── test_manifest.py
+├── tests/
+│   ├── __init__.py
+│   ├── test_data_primitives.py
+│   ├── test_scenario_engine.py
+│   ├── test_generators.py
+│   ├── test_ground_truth.py         # En kritik testler
+│   └── test_manifest.py
+├── docs/
+│   ├── ground_truth_guide.md
+│   ├── complexity_scenarios.md
+│   └── scanner_output_format.json
+├── requirements.txt
+├── setup.py
+└── .gitignore
 ```
+
+---
+
+## Kritik Kural: Record-Before-Transform
+
+```
+YANLIŞ ❌                          DOĞRU ✓
+─────────────────────────────     ─────────────────────────────
+tc = dp.tc_kimlik()               tc = dp.tc_kimlik()
+noisy_tc = inject_noise(tc)       # Önce kaydet:
+gt.record(..., noisy_tc)          gt.record(..., clean_value=tc, ...)
+                                  # Sonra dönüştür:
+                                  noisy_tc = inject_noise(tc)
+```
+
+`_record_and_get()` helper'ı bu kuralı zorlar.
+**Bu kural bozulursa ground truth kirli veri içerir — tüm sistem anlamsız hale gelir.**
 
 ---
 
@@ -90,58 +108,94 @@ synthetic-data-generator/
 
 ### Kategori A — Metin
 
-| ID  | Kod                | ground_truth_impact   | Açıklama |
-|-----|--------------------|-----------------------|----------|
-| A01 | concatenated       | value_unchanged       | Ayraçsız bitişik yazım |
-| A02 | noise_injection    | value_reconstructed   | Değerler arasına gürültü eklenir |
-| A03 | line_break_split   | value_reconstructed   | Veri satırlara bölünür |
-| A04 | whitespace_flood   | value_unchanged       | Aşırı boşluk |
-| A05 | unicode_lookalike  | value_normalized      | Görsel benzer unicode |
-| A06 | reversed_segments  | value_reordered       | Bölümler ters sırada |
-| A07 | comment_embedding  | value_unchanged       | Yorum satırlarına gömülü |
-| A08 | partial_masking    | value_demasked        | Kısmi maskeleme (* ile) |
-| A09 | label_mismatch     | value_unchanged       | Etiket-içerik uyuşmazlığı |
-| A10 | language_mix       | value_unchanged       | TR/EN etiket karışımı |
+| ID  | Kod | ground_truth_impact |
+|-----|-----|---------------------|
+| A01 | concatenated | value_unchanged |
+| A02 | noise_injection | value_reconstructed |
+| A03 | line_break_split | value_reconstructed |
+| A04 | whitespace_flood | value_unchanged |
+| A05 | unicode_lookalike | value_normalized |
+| A06 | reversed_segments | value_reordered |
+| A07 | comment_embedding | value_unchanged |
+| A08 | partial_masking | value_demasked |
+| A09 | label_mismatch | value_unchanged |
+| A10 | language_mix | value_unchanged |
 
 ### Kategori B — Yapısal
 
-| ID  | Kod                | ground_truth_impact   | Açıklama |
-|-----|--------------------|-----------------------|----------|
-| B01 | deep_nesting       | value_unchanged       | 8+ iç içe yapı |
-| B02 | key_obfuscation    | value_unchanged       | Anlamsız anahtar isimleri |
-| B03 | schema_violation   | value_unchanged       | Şema ihlali |
-| B04 | multiformat_embed  | value_decoded         | Format içinde format |
-| B05 | repeated_headers   | value_unchanged       | Tekrar eden header |
-| B06 | column_shuffle     | value_unchanged       | Sütun karıştırma |
-| B07 | data_fragmentation | value_unchanged       | Kayıt parçalama |
+| ID  | Kod | ground_truth_impact |
+|-----|-----|---------------------|
+| B01 | deep_nesting | value_unchanged |
+| B02 | key_obfuscation | value_unchanged |
+| B03 | schema_violation | value_unchanged |
+| B04 | multiformat_embed | value_decoded |
+| B05 | repeated_headers | value_unchanged |
+| B06 | column_shuffle | value_unchanged |
+| B07 | data_fragmentation | value_unchanged |
 
 ### Kategori C — Encoding
 
-| ID  | Kod                | ground_truth_impact   | Açıklama |
-|-----|--------------------|-----------------------|----------|
-| C01 | encoding_mismatch  | value_normalized      | Encoding uyuşmazlığı |
-| C02 | base64_payload     | value_decoded         | Base64 kodlama |
-| C03 | hex_encoding       | value_decoded         | Hex kodlama |
-| C04 | mixed_newlines     | value_normalized      | Karışık satır sonu |
-| C05 | bom_injection      | value_normalized      | BOM karakteri |
+| ID  | Kod | ground_truth_impact |
+|-----|-----|---------------------|
+| C01 | encoding_mismatch | value_normalized |
+| C02 | base64_payload | value_decoded |
+| C03 | hex_encoding | value_decoded |
+| C04 | mixed_newlines | value_normalized |
+| C05 | bom_injection | value_normalized |
 
 ### Kategori D — Boyut/Yoğunluk
 
-| ID  | Kod                | ground_truth_impact   | Açıklama |
-|-----|--------------------|-----------------------|----------|
-| D01 | sparse_sensitive   | value_unchanged       | Seyrek dağıtım |
-| D02 | dense_sensitive    | value_unchanged       | Yoğun dağıtım |
-| D03 | giant_single_line  | value_unchanged       | Tek devasa satır |
-| D04 | empty_dominant     | value_unchanged       | %90 boş satır |
+| ID  | Kod | ground_truth_impact |
+|-----|-----|---------------------|
+| D01 | sparse_sensitive | value_unchanged |
+| D02 | dense_sensitive | value_unchanged |
+| D03 | giant_single_line | value_unchanged |
+| D04 | empty_dominant | value_unchanged |
+
+**ground_truth_impact değerleri:**
+- `value_unchanged` — değer aynı, sadece bağlam değişti
+- `value_reconstructed` — gürültü kaldırılarak kurtarılır (A02, A03)
+- `value_normalized` — unicode/encoding normalize edilir (A05, C01-C05)
+- `value_decoded` — base64/hex decode gerekir (C02, C03, B04)
+- `value_demasked` — maskeli gösterim; ground truth tam değeri içerir (A08)
+- `value_reordered` — segmentler ters; ground truth orijinal sırayı verir (A06)
 
 ---
 
-## Ground Truth Dosyası Yapısı
+## ground_truth.py Arayüzü
+
+```python
+class GroundTruthRecorder:
+    def record(self, record_id, field_name, data_type, clean_value,
+               location_hint, applied_scenarios=None,
+               recovery_instruction="Direct match"):
+        """Karmaşıklık uygulanmadan ÖNCE çağrılır."""
+
+    def set_metadata(self, file_format, record_count, applied_scenarios): ...
+
+    def write(self, output_path: Path) -> Path:
+        """Pozitif dosyalar için. Döner: .truth.json yolu."""
+
+    def write_negative(self, output_path, expected_findings,
+                       expected_false_positives, file_category,
+                       scanner_expectation, false_positive_traps=None) -> Path:
+        """Negatif/edge-case dosyalar için. sensitive_values boş."""
+
+    def clear(self):
+        """Bir sonraki dosyadan önce çağrılır."""
+
+def get_recovery_instruction(scenario_ids: list[str], data_type: str) -> str:
+    """Senaryo listesinden kurtarma talimatı üretir."""
+```
+
+---
+
+## .truth.json Yapısı (Pozitif Dosyalar)
 
 ```json
 {
   "ground_truth_version": "1.0",
-  "source_file": "musteri_listesi_A02.csv",
+  "source_file": "musteri.csv",
   "generated_at": "2024-01-15T14:30:22",
   "metadata": {
     "file_format": "csv",
@@ -150,7 +204,7 @@ synthetic-data-generator/
     "applied_scenarios": ["A02", "B01"],
     "data_types_present": ["tc_kimlik", "kredi_karti", "iban", "email", "telefon"]
   },
-  "how_to_use": "Compare your scanner output against clean_value for each entry. location_hint shows where in the source file each value originates. recovery_instruction explains how to reverse the complexity.",
+  "how_to_use": "Compare scanner output against clean_value. location_hint shows where to look. recovery_instruction explains how to reverse complexity.",
   "sensitive_values": [
     {
       "record_id": 1,
@@ -163,47 +217,94 @@ synthetic-data-generator/
     }
   ],
   "summary_by_type": {
-    "tc_kimlik": {"count": 25, "all_values": ["12345678901", "..."]}
+    "tc_kimlik": { "count": 25, "all_values": ["12345678901", "..."] }
   }
-}
-```
-
-**Negatif dosyalar** için ek alanlar:
-```json
-{
-  "file_category": "negative",
-  "expected_findings": 0,
-  "expected_false_positives": 6,
-  "false_positive_traps": [...],
-  "scanner_expectation": "Zero findings expected."
 }
 ```
 
 ---
 
-## Scanner Karşılaştırma (sdg-compare)
+## .truth.json Yapısı (Negatif Dosyalar)
 
-Scanner çıktı formatı (`docs/scanner_output_format.json`):
 ```json
 {
-  "scan_results": [
+  "ground_truth_version": "1.0",
+  "source_file": "clean_content.txt",
+  "file_category": "negative",
+  "expected_findings": 0,
+  "expected_false_positives": 6,
+  "metadata": { "total_sensitive_values": 0, "data_types_present": [] },
+  "sensitive_values": [],
+  "false_positive_traps": [
     {
-      "file": "output/positive/data.csv",
-      "findings": [
-        {"type": "tc_kimlik", "value": "12345678901", "location": "row 3"}
+      "trap_id": "TRAP-01",
+      "trap_type": "tc_lookalike",
+      "description": "11-digit numbers that FAIL TC checksum",
+      "example_values": ["12345678900"],
+      "why_it_might_fool_scanners": "Length and digit-only format matches TC",
+      "correct_scanner_behavior": "reject — fails checksum validation"
+    }
+  ],
+  "scanner_expectation": "Zero findings expected. Any finding is a false positive."
+}
+```
+
+---
+
+## manifest_*.json — Temel Yapı
+
+```json
+{
+  "batch_id": "20240115_143022",
+  "generated_at": "...",
+  "total_files": 14,
+  "ground_truth_summary": {
+    "total_files_with_truth": 14,
+    "total_sensitive_values_recorded": 1250
+  },
+  "files": [
+    {
+      "filename": "musteri.csv",
+      "relative_path": "output/positive/musteri.csv",
+      "ground_truth_path": "output/positive/musteri.csv.truth.json",
+      "ground_truth_exists": true,
+      "format": "csv",
+      "size_bytes": 45231,
+      "size_human": "44.2 KB",
+      "record_count": 25,
+      "category": "positive",
+      "sensitive_data_types": ["tc_kimlik", "kredi_karti", "iban"],
+      "complexity_scenarios": [
+        { "id": "A02", "code": "noise_injection", "severity": "high" }
       ]
     }
   ]
 }
 ```
 
-Karşılaştırma metrikleri:
-- **TP**: Scanner bulgusu ground truth ile eşleşiyor
-- **FN**: Ground truth'ta var ama scanner bulamadı
-- **FP**: Scanner buldu ama ground truth'ta yok
-- **Precision** = TP / (TP + FP)
-- **Recall** = TP / (TP + FN)
-- **F1** = 2 * P * R / (P + R)
+---
+
+## Scanner Karşılaştırma Arayüzü
+
+```python
+# Scanner çıktısı formatı (docs/scanner_output_format.json'a bakın):
+{
+  "scan_results": [
+    {
+      "file": "output/positive/musteri.csv",
+      "findings": [
+        { "type": "tc_kimlik", "value": "12345678901", "location": "row 3" }
+      ]
+    }
+  ]
+}
+
+# Karşılaştırma:
+comparator = TruthComparator(truth_dir=Path("output"))
+result = comparator.compare(scanner_output)
+# result["overall"]["precision"], ["recall"], ["f1_score"]
+# result["by_scenario"]["A02"]["recall"]  ← A02 ne kadar zorlaştırdı?
+```
 
 ---
 
@@ -211,9 +312,7 @@ Karşılaştırma metrikleri:
 
 ```bash
 sdg-generate all --size small --seed 42 --verbose
-sdg-generate all --target-size 10mb --verbose
-sdg-generate file output/test.csv --format csv --records 25 --scenarios A02 B01
-sdg-generate file output/test.csv --format csv --target-size 100mb
+sdg-generate file output/test.csv --format csv --records 20 --scenarios A02 B01
 sdg-generate list-scenarios
 sdg-validate output/
 sdg-compare scanner_output.json --truth-dir output --format text
@@ -221,48 +320,44 @@ sdg-compare scanner_output.json --truth-dir output --format text
 
 ---
 
-## Tamamlanan Adımlar
+## Kurulum
 
-Aşağıdaki kutuları doldur:
-
-- [x] ADIM 1 — Proje iskeleti ve konfigürasyon
-- [x] ADIM 2 — Ground truth sistemi ve altyapı katmanı
-- [x] ADIM 3 — Metin tabanlı üreticiler (TXT, CSV, LOG)
-- [x] ADIM 4 — Yapılandırılmış veri üreticileri (JSON, XML, YAML)
-- [x] ADIM 5 — Office üreticileri (DOCX, XLSX, PDF)
-- [x] ADIM 6 — Kod/config üreticileri (PY, JS, SQL, ENV)
-- [x] ADIM 7 — Negatif ve sınır dosyaları
-- [x] ADIM 8 — CLI ve karşılaştırma aracı
-- [x] ADIM 9 — Testler
-- [x] ADIM 10 — Dokümantasyon ve son test
-- [x] EK — `--target-size` seçeneği (10mb/100mb/1gb); `SizeEstimator` + içerik tekrarlama ile boyut hedefi
-
----
-
-## Bağımlılıklar
-
-```
-faker==24.0.0
-pandas==2.2.0
-openpyxl==3.1.2
-python-docx==1.1.0
-reportlab==4.1.0
-pyyaml==6.0.1
-click==8.1.7
-colorama==0.4.6
-tqdm==4.66.2
-lxml==5.1.0
-chardet==5.2.0
-python-dotenv==1.0.1
-tabulate==0.9.0
+```bash
+pip install -r requirements.txt --break-system-packages
 ```
 
 ---
 
-## Önemli Notlar
+## Uygulama Adımları (Özet)
 
-- `output/` dizini `.gitignore`'da — commit'leme
-- `gt.clear()` her dosya üretimi arasında çağrılmalı
-- Ground truth suffix: `.truth.json` (settings.GROUND_TRUTH_SUFFIX)
-- Negatif dosyalar için `write_negative()`, pozitif için `write()` kullanılır
-- Manifesto her `add_file_entry()` çağrısında `ground_truth_path` alır
+| Adım | Ne yapılır | Yeni bileşenler |
+|------|-----------|-----------------|
+| 1 | İskelet, requirements, settings | config/settings.py |
+| 2 | Katalog, ground_truth.py, primitives | TEMEL KATMAN |
+| 3 | TXT, CSV, LOG üreticileri | text_generator.py |
+| 4 | JSON, XML, YAML üreticileri | structured_generator.py |
+| 5 | DOCX, XLSX, PDF üreticileri | office_generator.py |
+| 6 | PY, JS, SQL, ENV üreticileri | code_generator.py |
+| 7 | Negatif + edge case dosyaları | negative_generator.py |
+| 8 | CLI + karşılaştırma aracı | compare.py, truth_comparator.py |
+| 9 | Testler (ground truth testleri kritik) | test_ground_truth.py |
+| 10 | README, docs, son test | Dokümantasyon |
+
+---
+
+## Tamamlanan Adımları İzle
+
+Her adım bittikten sonra bu tabloya işaret ekle:
+
+| Adım | Durum | Test Sonucu |
+|------|-------|-------------|
+| 1 — İskelet | ☐ | — |
+| 2 — Ground Truth Sistemi | ☐ | — |
+| 3 — Metin Üreticileri | ☐ | — |
+| 4 — Yapısal Üreticiler | ☐ | — |
+| 5 — Office Üreticiler | ☐ | — |
+| 6 — Kod Üreticileri | ☐ | — |
+| 7 — Negatif Dosyalar | ☐ | — |
+| 8 — CLI + Compare | ☐ | — |
+| 9 — Testler | ☐ | — |
+| 10 — Dokümantasyon | ☐ | — |

@@ -150,7 +150,19 @@ class TextGenerator(BaseGenerator):
         event_values = []
         base_time = datetime.now()
         event_count = 0
-        sensitive_interval = 50 if 'D01' in scenario_ids else random.randint(10, 15)
+
+        is_a07 = 'A07' in scenario_ids
+        is_a09 = 'A09' in scenario_ids
+        is_a10 = 'A10' in scenario_ids
+        is_d02 = 'D02' in scenario_ids
+
+        # D02: every line is a sensitive event; D01: every 50th
+        if is_d02:
+            sensitive_interval = 1
+        elif 'D01' in scenario_ids:
+            sensitive_interval = 50
+        else:
+            sensitive_interval = random.randint(10, 15)
 
         for i in range(line_count):
             ts = (base_time + timedelta(seconds=i * 5)).strftime('%Y-%m-%d %H:%M:%S')
@@ -160,40 +172,69 @@ class TextGenerator(BaseGenerator):
                 event_count += 1
                 event_type = random.choice(
                     ['login', 'payment', 'api_call', 'db_query', 'pwd_reset'])
+                use_tr = is_a10 and random.random() < 0.5
+
                 if event_type == 'login':
                     em = self.dp.email()
                     self._record_and_get(event_count, 'email', 'email', em,
                       f'line ~{i+1} (sensitive event #{event_count})', scenarios)
                     event_values.append(em)
-                    msg = f"User login: email={em}, ip={self.dp.ipv4()}"
+                    # A09: swap label — use card_number for email value
+                    if is_a09 and random.random() < 0.30:
+                        label = 'card_number'
+                    else:
+                        label = 'email'
+                    if use_tr:
+                        msg = f"Kullanici girisi: eposta={em}, ip={self.dp.ipv4()}"
+                    else:
+                        msg = f"User login: {label}={em}, ip={self.dp.ipv4()}"
+
                 elif event_type == 'payment':
                     card = self.dp.credit_card()
                     self._record_and_get(event_count, 'kredi_karti', 'kredi_karti', card,
                       f'line ~{i+1} (sensitive event #{event_count})', scenarios)
                     event_values.append(card)
-                    msg = f"Payment processed: card={card}, amount={random.randint(10, 1000)} TL"
+                    if use_tr:
+                        msg = f"Odeme islendi: kart={card}, miktar={random.randint(10, 1000)} TL"
+                    else:
+                        msg = f"Payment processed: card={card}, amount={random.randint(10, 1000)} TL"
+
                 elif event_type == 'api_call':
                     key = self.dp.api_key()
                     self._record_and_get(event_count, 'api_key', 'api_key', key,
                       f'line ~{i+1} (sensitive event #{event_count})', scenarios)
                     event_values.append(key)
-                    msg = f"API request: key={key}, endpoint=/api/users"
+                    if use_tr:
+                        msg = f"API istegi: anahtar={key}, endpoint=/api/users"
+                    else:
+                        msg = f"API request: key={key}, endpoint=/api/users"
+
                 elif event_type == 'db_query':
                     tc = self.dp.tc_kimlik()
                     self._record_and_get(event_count, 'tc_kimlik', 'tc_kimlik', tc,
                       f'line ~{i+1} (sensitive event #{event_count})', scenarios)
                     event_values.append(tc)
-                    msg = f"DB query: user_tc={tc}, query_time={random.randint(10, 500)}ms"
-                else:
+                    # A09: swap label — use email for TC value
+                    if is_a09 and random.random() < 0.30:
+                        label = 'email'
+                    else:
+                        label = 'user_tc'
+                    if use_tr:
+                        msg = f"Veritabani sorgusu: kullanici_tc={tc}, sure={random.randint(10, 500)}ms"
+                    else:
+                        msg = f"DB query: {label}={tc}, query_time={random.randint(10, 500)}ms"
+
+                else:  # pwd_reset
                     em = self.dp.email()
                     self._record_and_get(event_count, 'email', 'email', em,
                       f'line ~{i+1} (sensitive event #{event_count})', scenarios)
                     event_values.append(em)
-                    msg = f"Password reset: email={em}, token={self.dp.fake.sha256()[:16]}"
+                    if use_tr:
+                        msg = f"Sifre sifirlama: eposta={em}, token={self.dp.fake.sha256()[:16]}"
+                    else:
+                        msg = f"Password reset: email={em}, token={self.dp.fake.sha256()[:16]}"
 
-                prefix = ('# DEBUG: '
-                          if 'A07' in scenario_ids and random.random() < 0.4
-                          else '')
+                prefix = '# DEBUG: ' if is_a07 and random.random() < 0.4 else ''
                 lines.append(f"[{ts}] {level:5s} - {prefix}{msg}")
             else:
                 lines.append(f"[{ts}] {level:5s} - {self.dp.fake.sentence()}")
@@ -207,7 +248,22 @@ class TextGenerator(BaseGenerator):
             content = self._apply_text_scenarios(content, scenarios, val)
 
         truth_path = output_path.parent / (output_path.name + '.truth.json')
-        self._write_with_encoding(output_path, content, scenarios)
+
+        # C04 override for LOG: mixed newlines every 5th line
+        if 'C04' in scenario_ids:
+            parts = content.split('\n')
+            result = b''
+            for i, part in enumerate(parts):
+                result += part.encode('utf-8')
+                result += b'\r\n' if i % 5 == 0 else b'\n'
+            if 'C05' in scenario_ids:
+                result = b'\xef\xbb\xbf' + result
+            output_path.write_bytes(result)
+        elif 'C05' in scenario_ids:
+            output_path.write_bytes(b'\xef\xbb\xbf' + content.encode('utf-8'))
+        else:
+            self._write_with_encoding(output_path, content, scenarios)
+
         self.gt.set_metadata('log', line_count, [s['id'] for s in scenarios])
         self.gt.write(truth_path)
         self.mw.add_file_entry(output_path, 'log', output_path.stat().st_size,

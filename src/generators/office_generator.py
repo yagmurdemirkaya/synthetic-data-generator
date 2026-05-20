@@ -191,7 +191,7 @@ class OfficeGenerator(BaseGenerator):
                             run.font.size = Pt(8)
 
         def _write_value_cell(cell, val, field_type=None):
-            """Write val into a table cell, applying A03/A08 structural transforms."""
+            """Write val into a table cell, applying A03/A04/A08 structural transforms."""
             if field_type == "tc" and is_a03:
                 parts = _split_value(safe_str(val))
                 cell.paragraphs[0].add_run(parts[0])
@@ -201,7 +201,11 @@ class OfficeGenerator(BaseGenerator):
                 run = cell.paragraphs[0].add_run(safe_str(val))
                 run.font.color.rgb = RGBColor(0xFF, 0x00, 0x00)
             else:
-                cell.text = safe_str(val)
+                disp = safe_str(val)
+                # A04: whitespace flood for any cell not already handled by A03/A08
+                if is_a04 and random.random() < 0.3:
+                    disp = "  " + "  ".join(disp) + "  "
+                cell.text = disp
 
         for r in records_data:
             # Compute display values (ground truth already recorded clean above)
@@ -355,6 +359,8 @@ class OfficeGenerator(BaseGenerator):
     def generate_xlsx(self, output_path: Path, record_count: int = 100,
                       scenarios: list = None):
         import pandas as pd
+        from io import BytesIO
+        import openpyxl
         from openpyxl import load_workbook
         from openpyxl.styles import PatternFill, Font, Alignment
 
@@ -363,17 +369,22 @@ class OfficeGenerator(BaseGenerator):
 
         is_a02 = "A02" in scenario_ids
         is_a05 = "A05" in scenario_ids
+        is_a09 = "A09" in scenario_ids
+        is_a10 = "A10" in scenario_ids
         is_b05 = "B05" in scenario_ids
         is_b06 = "B06" in scenario_ids
         is_b07 = "B07" in scenario_ids
+        is_d01 = "D01" in scenario_ids
 
         fin_cols = ["ID", "Kredi_Kartı", "CVV", "Son_Kullanma",
                     "IBAN", "Hesap_Bakiyesi", "Kredi_Limiti"]
 
         # Pre-compute B06 shuffle so location hints are accurate at record time
+        # ID column (index 0) always stays first so B07 duplicate-ID check remains valid
         if is_b06:
-            perm = list(range(len(fin_cols)))
-            random.shuffle(perm)
+            non_id_idxs = list(range(1, len(fin_cols)))
+            random.shuffle(non_id_idxs)
+            perm = [0] + non_id_idxs
             iban_new_pos = perm.index(fin_cols.index("IBAN")) + 1
         else:
             perm = None
@@ -522,12 +533,17 @@ class OfficeGenerator(BaseGenerator):
             df_fin.columns = new_fin_cols
 
         output_path.parent.mkdir(parents=True, exist_ok=True)
-        with pd.ExcelWriter(str(output_path), engine="openpyxl") as writer:
+
+        # CRITICAL: Write via BytesIO to avoid corrupt ZIP on some platforms
+        buffer = BytesIO()
+        with pd.ExcelWriter(buffer, engine="openpyxl") as writer:
             df_main.to_excel(writer, sheet_name="Müşteri Bilgileri", index=False)
             df_fin.to_excel(writer,  sheet_name="Finansal Bilgiler",  index=False)
             df_con.to_excel(writer,  sheet_name="İletişim Bilgileri", index=False)
+        buffer.seek(0)
+        output_path.write_bytes(buffer.read())
 
-        # Apply openpyxl styling
+        # Post-processing with openpyxl: styling + scenario transforms
         wb = load_workbook(str(output_path))
         hdr_fill = PatternFill(start_color="1F3864", end_color="1F3864", fill_type="solid")
         hdr_font = Font(color="FFFFFF", bold=True)
@@ -551,6 +567,67 @@ class OfficeGenerator(BaseGenerator):
                 )
                 ws.column_dimensions[col[0].column_letter].width = min(max_len + 2, 50)
 
+        # A09: swap TC_Kimlik and Email values for ~25% of data rows
+        if is_a09:
+            ws_main = wb["Müşteri Bilgileri"]
+            header = [cell.value for cell in ws_main[1]]
+            try:
+                tc_col   = next(i + 1 for i, h in enumerate(header) if h and 'TC' in str(h))
+                email_col = next(i + 1 for i, h in enumerate(header) if h and 'Email' in str(h))
+                for row in ws_main.iter_rows(min_row=2):
+                    if random.random() < 0.25:
+                        tc_cell    = ws_main.cell(row=row[0].row, column=tc_col)
+                        email_cell = ws_main.cell(row=row[0].row, column=email_col)
+                        tc_cell.value, email_cell.value = email_cell.value, tc_cell.value
+            except StopIteration:
+                pass
+
+        # A10: add English Summary sheet
+        if is_a10:
+            ws_en = wb.create_sheet("English Summary")
+            en_headers = ["National_ID", "Full_Name", "Phone",
+                          "Email_Address", "Credit_Card", "IBAN", "Balance"]
+            ws_en.append(en_headers)
+            ws_main = wb["Müşteri Bilgileri"]
+            ws_fin  = wb["Finansal Bilgiler"]
+            main_hdr = [cell.value for cell in ws_main[1]]
+            fin_hdr  = [cell.value for cell in ws_fin[1]]
+
+            def _col(hdr_list, keyword):
+                return next((i for i, h in enumerate(hdr_list)
+                             if h and keyword.lower() in str(h).lower()), None)
+
+            tc_i    = _col(main_hdr, "TC")
+            name_i  = _col(main_hdr, "Ad")
+            phone_i = _col(main_hdr, "Telefon")
+            email_i = _col(main_hdr, "Email")
+            card_i  = _col(fin_hdr,  "Kart")
+            iban_i  = _col(fin_hdr,  "IBAN")
+            bal_i   = _col(fin_hdr,  "Bakiye")
+
+            for main_row, fin_row in zip(
+                ws_main.iter_rows(min_row=2, values_only=True),
+                ws_fin.iter_rows(min_row=2, values_only=True),
+            ):
+                ws_en.append([
+                    main_row[tc_i]    if tc_i    is not None else "",
+                    main_row[name_i]  if name_i  is not None else "",
+                    main_row[phone_i] if phone_i is not None else "",
+                    main_row[email_i] if email_i is not None else "",
+                    fin_row[card_i]   if card_i  is not None else "",
+                    fin_row[iban_i]   if iban_i  is not None else "",
+                    fin_row[bal_i]    if bal_i   is not None else "",
+                ])
+
+        # D01: insert 3 empty rows between every data row (sparse layout)
+        if is_d01:
+            ws_main = wb["Müşteri Bilgileri"]
+            data_rows = ws_main.max_row - 1  # exclude header
+            insert_at = ws_main.max_row + 1  # work bottom-up to preserve row indices
+            for _ in range(data_rows - 1):
+                insert_at -= 1
+                ws_main.insert_rows(insert_at, amount=3)
+
         wb.save(str(output_path))
 
         truth_path = output_path.parent / (output_path.name + ".truth.json")
@@ -571,13 +648,16 @@ class OfficeGenerator(BaseGenerator):
         from reportlab.lib.pagesizes import A4
         from reportlab.platypus import (SimpleDocTemplate, Table, TableStyle,
                                         Paragraph, Spacer, PageBreak)
-        from reportlab.lib.styles import getSampleStyleSheet
+        from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
         from reportlab.lib import colors
         from reportlab.lib.units import cm
 
         scenarios = scenarios or []
         scenario_ids = [s["id"] for s in scenarios]
+        is_a07 = "A07" in scenario_ids
         is_a08 = "A08" in scenario_ids
+        is_a09 = "A09" in scenario_ids
+        is_a10 = "A10" in scenario_ids
         is_d01 = "D01" in scenario_ids
         is_d02 = "D02" in scenario_ids
 
@@ -636,6 +716,16 @@ class OfficeGenerator(BaseGenerator):
         normal_style.fontSize = font_size
         title_style = styles["Title"]
         title_style.fontSize = font_size + 4 if not is_d02 else font_size
+        comment_style = ParagraphStyle(
+            "pdf_comment",
+            fontSize=7,
+            textColor=colors.Color(0.6, 0.6, 0.6),
+        )
+        red_style = ParagraphStyle(
+            "pdf_red_masked",
+            fontSize=font_size,
+            textColor=colors.red,
+        )
 
         def _watermark(canvas, doc):
             canvas.saveState()
@@ -663,18 +753,29 @@ class OfficeGenerator(BaseGenerator):
             elements.append(Spacer(1, 0.3 * cm))
 
         for i, r in enumerate(records_data):
-            display_card = f"XXXX-XXXX-XXXX-{r['last4']}" if is_a08 else r["card"]
+            masked_card_str = f"XXXX-XXXX-XXXX-{r['last4']}"
+            display_card = masked_card_str if is_a08 else r["card"]
+            # A08: render masked card in red via Paragraph
+            card_cell = Paragraph(masked_card_str, red_style) if is_a08 else display_card
+
+            # A09: swap TC/email labels for ~25% of customers
+            if is_a09 and random.random() < 0.25:
+                tc_label    = "E-posta"
+                email_label = "TC Kimlik No"
+            else:
+                tc_label    = "TC Kimlik No"
+                email_label = "E-posta"
 
             table_data = [
                 ["Alan",         "Değer"],
                 ["Müşteri No",   str(r["id"])],
                 ["Ad Soyad",     r["name"]],
-                ["TC Kimlik No", r["tc"]],
+                [tc_label,       r["tc"]],
                 ["Doğum Tarihi", r["dob"]],
                 ["Telefon",      r["phone"]],
-                ["E-posta",      r["email"]],
+                [email_label,    r["email"]],
                 ["Adres",        r["address"]],
-                ["Kredi Kartı",  display_card],
+                ["Kredi Kartı",  card_cell],
                 ["CVV",          r["cvv"]],
                 ["Son Kullanma", r["expiry"]],
                 ["IBAN",         r["iban"]],
@@ -684,6 +785,30 @@ class OfficeGenerator(BaseGenerator):
             tbl = Table(table_data, colWidths=[5 * cm, 12 * cm])
             tbl.setStyle(tbl_style)
             elements.append(tbl)
+
+            # A07: debug comment paragraph with raw TC and card values
+            if is_a07:
+                elements.append(Paragraph(
+                    f"# DEBUG customer-ref: {r['tc']} | card-ref: {r['card']}",
+                    comment_style,
+                ))
+
+            # A10: English summary table after each Turkish table
+            if is_a10:
+                en_data = [
+                    ["Field",       "Value"],
+                    ["National ID", r["tc"]],
+                    ["Full Name",   r["name"]],
+                    ["Phone",       r["phone"]],
+                    ["Email",       r["email"]],
+                    ["Credit Card", masked_card_str if is_a08 else r["card"]],
+                    ["IBAN",        r["iban"]],
+                ]
+                en_tbl = Table(en_data, colWidths=[5 * cm, 12 * cm])
+                en_tbl.setStyle(tbl_style)
+                if not is_d02:
+                    elements.append(Paragraph("── English Summary ──", styles["Heading3"]))
+                elements.append(en_tbl)
 
             if is_d01:
                 elements.append(PageBreak())

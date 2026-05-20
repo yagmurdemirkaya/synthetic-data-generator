@@ -1,3 +1,5 @@
+import random
+import re
 from abc import ABC, abstractmethod
 from pathlib import Path
 
@@ -39,6 +41,40 @@ class BaseGenerator(ABC):
         for scenario in eligible:
             content = self.se.apply_text_scenario(content, scenario, sensitive_value)
         return content
+
+    def _transform_value(self, value: str, scenarios: list, data_type: str) -> str:
+        """Apply text-level complexity to a single cell/field value at content-build time."""
+        _SYLLABLES = ['ba', 'de', 'ki', 'mo', 'sa', 'te', 'ya', 'ze']
+        scenario_ids = [s['id'] for s in scenarios]
+        result = value
+
+        if 'A02' in scenario_ids and random.random() < 0.35:
+            new = ''
+            count = 0
+            for c in result:
+                new += c
+                if c.isdigit():
+                    count += 1
+                    if count % 3 == 0:
+                        new += random.choice(_SYLLABLES)
+            result = new
+
+        if 'A03' in scenario_ids and random.random() < 0.3:
+            mid = len(result) // 2
+            result = result[:mid] + '\n' + result[mid:]
+
+        if 'A04' in scenario_ids and random.random() < 0.3:
+            result = '  ' + '  '.join(result) + '  '
+
+        if 'A05' in scenario_ids and random.random() < 0.2:
+            result = ''.join(chr(ord('０') + int(c)) if c.isdigit() else c for c in result)
+
+        if 'A08' in scenario_ids and data_type == 'kredi_karti':
+            digits = re.sub(r'[^0-9]', '', result)
+            if len(digits) >= 8:
+                result = 'XXXX-XXXX-XXXX-' + digits[-4:]
+
+        return result
 
     def _apply_text_only(self, content: str, scenarios: list,
                           sensitive_value: str) -> str:

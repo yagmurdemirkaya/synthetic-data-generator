@@ -3,6 +3,7 @@ import configparser
 import csv
 import io
 import json
+import re
 import random
 from datetime import datetime
 from pathlib import Path
@@ -290,8 +291,22 @@ class StructuredGenerator(BaseGenerator):
         scenarios = scenarios or []
         scenario_ids = [s['id'] for s in scenarios]
         is_b02 = 'B02' in scenario_ids
+        is_b03 = 'B03' in scenario_ids
+        is_b04 = 'B04' in scenario_ids
+        is_a10 = 'A10' in scenario_ids
 
-        # Step 1: Record all sensitive values
+        # B03 needs api_key + password (record before any transforms)
+        api_key_val = None
+        db_pass = None
+        if is_b03:
+            api_key_val = self.dp.api_key('sk')
+            self._record_and_get('config', 'api_key', 'api_key', api_key_val,
+                                 'debug_info.leaked_key', scenarios)
+            db_pass = self.dp.password()
+            self._record_and_get('config', 'password', 'password', db_pass,
+                                 'database.password', scenarios)
+
+        # Step 1: Record clean values, then build display values via _transform_value
         customers_data = []
         for i in range(record_count):
             tc_key   = 'r1' if is_b02 else 'tc_no'
@@ -317,65 +332,111 @@ class StructuredGenerator(BaseGenerator):
                 'tc': tc, 'card': card, 'iban': iban,
                 'email': email, 'phone': phone,
                 'name': self.dp.full_name(),
+                # display values (complexity applied during content building)
+                'dtc':   self._transform_value(tc,    scenarios, 'tc_kimlik'),
+                'dcard': self._transform_value(card,  scenarios, 'kredi_karti'),
+                'diban': self._transform_value(iban,  scenarios, 'iban'),
             })
 
-        # Step 2: Build YAML structure
+        # Step 2: Build YAML structure using display values
         customers_list = []
         for i, c in enumerate(customers_data):
             if is_b02:
                 entry = {
                     'id': i + 1, 'nm': c['name'],
-                    'r1': c['tc'],  'cc': c['card'],
-                    'ab': c['iban'], 'em': c['email'], 'ph': c['phone'],
+                    'r1': c['dtc'],  'cc': c['dcard'],
+                    'ab': c['diban'], 'em': c['email'], 'ph': c['phone'],
+                }
+            elif is_a10:
+                # A10: both Turkish and English keys for each customer
+                entry = {
+                    'id': i + 1,                  'name': c['name'],
+                    'tc_kimlik_no': c['dtc'],      'national_id':    c['dtc'],
+                    'kredi_karti':  c['dcard'],    'credit_card':    c['dcard'],
+                    'iban':         c['diban'],
+                    'e_posta':      c['email'],    'email_address':  c['email'],
+                    'phone':        c['phone'],
                 }
             else:
                 entry = {
-                    'id': i + 1,       'name': c['name'],
-                    'tc_no': c['tc'],  'credit_card': c['card'],
-                    'iban': c['iban'], 'email': c['email'], 'phone': c['phone'],
+                    'id': i + 1,          'name': c['name'],
+                    'tc_no': c['dtc'],    'credit_card': c['dcard'],
+                    'iban': c['diban'],   'email': c['email'], 'phone': c['phone'],
                 }
             customers_list.append(entry)
 
         data = {
             'config': {
-                'environment':   'production',
-                'version':       '2.0',
+                'environment':    'production',
+                'version':        '2.0',
                 'classification': 'HIGHLY_SENSITIVE',
             },
             'customers': customers_list,
         }
 
-        if 'B04' in scenario_ids:
-            config = configparser.ConfigParser()
-            config['database'] = {
-                'tc_list': ','.join(c['tc'] for c in customers_data[:3]),
+        # B03: schema violations — root-level leak, database section, debug_info
+        if is_b03:
+            data['root_level_tc'] = customers_data[0]['tc']
+            data['database'] = {'password': db_pass, 'host': self.dp.ipv4()}
+            data['debug_info'] = {
+                'leaked_key':    api_key_val,
+                'temp_password': db_pass,
             }
-            ini_buf = io.StringIO()
-            config.write(ini_buf)
-            raw_ini = base64.b64encode(ini_buf.getvalue().encode()).decode()
-            data['metadata'] = {'raw_ini_config': raw_ini}
-            for j, c in enumerate(customers_data[:3]):
+
+        # B04: base64-encoded CSV embedded in config section
+        if is_b04:
+            buf = io.StringIO()
+            w = csv.writer(buf)
+            w.writerow(['tc', 'card', 'iban'])
+            for j, c in enumerate(customers_data[:5]):
+                w.writerow([c['tc'], c['card'], c['iban']])
                 self.gt.record(
-                    j, 'tc_in_ini', 'tc_kimlik', c['tc'],
-                    f'metadata.raw_ini_config (base64-encoded INI,'
-                    f' [database] tc_list, index {j})',
+                    j, 'tc_kimlik_embedded', 'tc_kimlik', c['tc'],
+                    f'config.raw_export (base64-encoded CSV, row {j+1}, column tc)',
                     ['B04'],
-                    'Base64-decode raw_ini_config, parse as INI, read [database].tc_list',
+                    'Base64-decode raw_export field, parse as CSV, read column "tc"',
                 )
+            data['config']['raw_export'] = base64.b64encode(
+                buf.getvalue().encode()
+            ).decode()
 
+        # Step 3: Serialize to YAML string
         content = yaml.dump(data, allow_unicode=True, default_flow_style=False)
-        for c in customers_data:
-            for val in [c['tc'], c['card'], c['iban'], c['email'], c['phone']]:
-                content = self._apply_text_only(content, scenarios, val)
-        self._write_with_encoding(output_path, content, scenarios)
 
+        # B03: inject duplicate password key after the first real one
+        if is_b03:
+            dup_val = self.dp.fake.password().replace('\\', '').replace('\n', '')
+            content = re.sub(
+                r'(  password: [^\n]+)',
+                r'\1\n  password: ' + dup_val + '  # schema_violation',
+                content,
+                count=1,
+            )
+
+        # Step 4: Write with encoding (handles C04 mixed newlines, C05 BOM, C01)
+        # C04 override: every 7th \n → \r\n (more sparse than base class every-3rd)
+        if 'C04' in scenario_ids:
+            lines = content.split('\n')
+            out = []
+            for i, line in enumerate(lines):
+                out.append(line + ('\r\n' if i % 7 == 0 else '\n'))
+            encoded = ''.join(out).encode('utf-8')
+            output_path.write_bytes(
+                b'\xef\xbb\xbf' + encoded if 'C05' in scenario_ids else encoded
+            )
+        else:
+            self._write_with_encoding(output_path, content, scenarios)
+
+        data_types = ['tc_kimlik', 'kredi_karti', 'iban', 'email', 'telefon']
+        if is_b03:
+            data_types += ['api_key', 'password']
         truth_path = output_path.parent / (output_path.name + '.truth.json')
         self.gt.set_metadata('yaml', record_count, scenario_ids)
         self.gt.write(truth_path)
         self.mw.add_file_entry(
             output_path, 'yaml', output_path.stat().st_size,
             record_count, 'positive', scenarios,
-            ['tc_kimlik', 'kredi_karti', 'iban', 'email', 'telefon'],
+            data_types,
             ground_truth_path=truth_path,
         )
         self.gt.clear()

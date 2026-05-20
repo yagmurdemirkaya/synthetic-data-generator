@@ -285,18 +285,320 @@ def check_xlsx_B07(filepath):
     return False, "all IDs are unique across all sheets (no fragmentation)"
 
 
+def check_docx_B07(filepath):
+    """data_fragmentation: separate personal and financial tables per customer."""
+    from docx import Document
+    doc = Document(str(filepath))
+    personal_tables = 0
+    financial_tables = 0
+    for table in doc.tables:
+        text = ' '.join(cell.text for row in table.rows for cell in row.cells)
+        if 'TC Kimlik' in text or 'Telefon' in text or 'Dogum' in text:
+            personal_tables += 1
+        if 'Kredi Karti' in text or 'IBAN' in text or 'CVV' in text:
+            financial_tables += 1
+    if personal_tables >= 2 and financial_tables >= 2 and personal_tables == financial_tables:
+        return True, f"found {personal_tables} personal + {financial_tables} financial tables (fragmented)"
+    return False, f"not fragmented: {personal_tables} personal tables, {financial_tables} financial tables"
+
+
 # ─── Dispatch tables ──────────────────────────────────────────────────────────
 
 _DOCX_CHECKS = {
     "A02": check_docx_A02, "A03": check_docx_A03, "A04": check_docx_A04,
     "A05": check_docx_A05, "A07": check_docx_A07, "A08": check_docx_A08,
     "A09": check_docx_A09, "A10": check_docx_A10,
+    "B07": check_docx_B07,
     "D01": check_docx_D01, "D02": check_docx_D02,
 }
 
+
+def check_xlsx_A09(filepath):
+    """label_mismatch: TC column has email value or Email column has 11-digit TC."""
+    sheets = _xlsx_sheets(filepath)
+    tc_re = re.compile(r'^\d{11}$')
+    for name, rows in sheets.items():
+        if not rows:
+            continue
+        header = rows[0]
+        tc_col    = next((i for i, h in enumerate(header) if h and 'TC' in h), None)
+        email_col = next((i for i, h in enumerate(header)
+                          if h and ('Email' in h or 'email' in h.lower())), None)
+        if tc_col is None or email_col is None:
+            continue
+        for row in rows[1:]:
+            tc_val    = row[tc_col]    if tc_col    < len(row) else ''
+            email_val = row[email_col] if email_col < len(row) else ''
+            if '@' in (tc_val or '') or tc_re.match(email_val or ''):
+                return True, (f"label mismatch in '{name}': "
+                              f"TC col='{tc_val[:20]}', Email col='{email_val[:20]}'")
+    return False, "no TC/Email label mismatches found in any sheet"
+
+
+def check_xlsx_A10(filepath):
+    """language_mix: English Summary sheet or National_ID column header exists."""
+    sheets = _xlsx_sheets(filepath)
+    for name in sheets:
+        if 'English' in name or 'Summary' in name:
+            return True, f"found English summary sheet: '{name}'"
+    for name, rows in sheets.items():
+        if rows and rows[0]:
+            headers = ' '.join(str(h) for h in rows[0])
+            if 'National_ID' in headers or 'Email_Address' in headers:
+                return True, f"found English headers in '{name}': {headers[:60]}"
+    return False, "no English Summary sheet or National_ID header found"
+
+
+def check_xlsx_D01(filepath):
+    """sparse_sensitive: 3+ consecutive empty rows between data rows."""
+    sheets = _xlsx_sheets(filepath)
+    for name, rows in sheets.items():
+        if not rows:
+            continue
+        consecutive = 0
+        max_consecutive = 0
+        for row in rows[1:]:
+            if all(v in ('', 'None') for v in row):
+                consecutive += 1
+                max_consecutive = max(max_consecutive, consecutive)
+            else:
+                consecutive = 0
+        if max_consecutive >= 3:
+            return True, f"found {max_consecutive} consecutive empty rows in '{name}'"
+    return False, "no 3+ consecutive empty rows found (not sparse)"
+
+
 _XLSX_CHECKS = {
     "A02": check_xlsx_A02, "A05": check_xlsx_A05,
+    "A09": check_xlsx_A09, "A10": check_xlsx_A10,
     "B05": check_xlsx_B05, "B06": check_xlsx_B06, "B07": check_xlsx_B07,
+    "D01": check_xlsx_D01,
+}
+
+
+# ─── YAML checks ──────────────────────────────────────────────────────────────
+
+def check_yaml_B03(filepath):
+    """schema_violation: root_level_tc, debug_info block, or duplicate keys present."""
+    content = Path(filepath).read_text(encoding='utf-8', errors='ignore')
+    indicators = []
+    if 'root_level_tc:' in content:
+        indicators.append("root_level_tc field at root level")
+    if 'debug_info:' in content:
+        indicators.append("debug_info block found")
+    key_counts: dict = {}
+    for line in content.split('\n'):
+        m = re.match(r'^  (\w+):', line)
+        if m:
+            k = m.group(1)
+            key_counts[k] = key_counts.get(k, 0) + 1
+    dupes = [k for k, v in key_counts.items() if v > 1]
+    if dupes:
+        indicators.append(f"duplicate key(s): {dupes}")
+    if indicators:
+        return True, '; '.join(indicators)
+    return False, "no schema violations (no root_level_tc, debug_info, or duplicate keys)"
+
+
+def check_yaml_B04(filepath):
+    """multiformat_embed: base64 field decoding to CSV tabular data."""
+    import base64 as _b64
+    content = Path(filepath).read_text(encoding='utf-8', errors='ignore')
+    pattern = re.compile(r'raw_(?:export|ini_config):\s*([A-Za-z0-9+/=]{20,})')
+    m = pattern.search(content)
+    if m:
+        try:
+            decoded = _b64.b64decode(m.group(1)).decode('utf-8', errors='replace')
+            if ',' in decoded and '\n' in decoded:
+                return True, f"base64-encoded CSV found: {decoded[:60]!r}"
+        except Exception:
+            pass
+    return False, "no base64 multiformat embed found (raw_export or raw_ini_config)"
+
+
+def check_yaml_A10(filepath):
+    """language_mix: Turkish (tc_kimlik_no/kredi_karti) and English (national_id/credit_card) keys."""
+    content = Path(filepath).read_text(encoding='utf-8', errors='ignore')
+    has_tr = any(k in content for k in ['tc_kimlik_no:', 'kredi_karti:', 'e_posta:'])
+    has_en = any(k in content for k in ['national_id:', 'credit_card:', 'email_address:'])
+    if has_tr and has_en:
+        return True, "found both Turkish (tc_kimlik_no/kredi_karti) and English (national_id/credit_card)"
+    missing = []
+    if not has_tr: missing.append("Turkish keys (tc_kimlik_no/kredi_karti/e_posta)")
+    if not has_en: missing.append("English keys (national_id/credit_card/email_address)")
+    return False, f"missing: {', '.join(missing)}"
+
+
+def check_yaml_C04(filepath):
+    """mixed_newlines: file contains both CRLF and LF line endings."""
+    raw = Path(filepath).read_bytes()
+    crlf = raw.count(b'\r\n')
+    lf   = raw.count(b'\n') - crlf
+    if crlf > 0 and lf > 0:
+        return True, f"mixed newlines: {crlf} CRLF + {lf} LF"
+    return False, f"uniform newlines (CRLF={crlf}, LF={lf})"
+
+
+_YAML_CHECKS = {
+    "A10": check_yaml_A10,
+    "B03": check_yaml_B03,
+    "B04": check_yaml_B04,
+    "C04": check_yaml_C04,
+}
+
+
+# ─── LOG checks ───────────────────────────────────────────────────────────────
+
+def check_log_A09(filepath):
+    """label_mismatch: _WRONG_LABELS appear before a sensitive value."""
+    content = Path(filepath).read_text(encoding='utf-8', errors='ignore')
+    # ScenarioEngine A09 replaces field labels with entries from _WRONG_LABELS
+    _WRONG = ['isim', 'adres', 'tarih', 'posta_kodu', 'sira_no', 'yas', 'bolge', 'kod']
+    for wrong in _WRONG:
+        email_pat = re.compile(
+            rf'\b{wrong}=[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{{2,}}', re.IGNORECASE)
+        num_pat   = re.compile(rf'\b{wrong}=\d{{11,16}}', re.IGNORECASE)
+        m = email_pat.search(content) or num_pat.search(content)
+        if m:
+            return True, f"found wrong label in log: {m.group()[:50]!r}"
+    # Also accept inline swaps: card_number= or user_tc= with wrong-type value
+    for pat, desc in [
+        (re.compile(r'card_number=[a-z0-9._%+\-]+@', re.I), "card_number with email"),
+        (re.compile(r'(?<!\w)email=\d{11}(?!\d)', re.I),    "email label with TC"),
+        (re.compile(r'user_tc=[a-z0-9._%+\-]+@', re.I),    "user_tc with email"),
+    ]:
+        if pat.search(content):
+            return True, desc
+    return False, "no label mismatches found (expected _WRONG_LABELS with sensitive values)"
+
+
+def check_log_A10(filepath):
+    """language_mix: Turkish (girisi/eposta/kart) and English (User login/Payment) log formats."""
+    content = Path(filepath).read_text(encoding='utf-8', errors='ignore')
+    has_tr = any(k in content for k in ['girisi:', 'eposta=', 'kart=', 'islendi:', 'kullanici'])
+    has_en = any(k in content for k in ['User login:', 'Payment processed:',
+                                         'API request:', 'DB query:'])
+    if has_tr and has_en:
+        return True, "found both Turkish and English log event formats"
+    missing = []
+    if not has_tr: missing.append("Turkish events (girisi/eposta/kart)")
+    if not has_en: missing.append("English events (User login/Payment processed)")
+    return False, f"missing: {', '.join(missing)}"
+
+
+def check_log_C04(filepath):
+    """mixed_newlines: file contains both CRLF and LF endings."""
+    raw = Path(filepath).read_bytes()
+    crlf = raw.count(b'\r\n')
+    lf   = raw.count(b'\n') - crlf
+    if crlf > 0 and lf > 0:
+        return True, f"mixed newlines: {crlf} CRLF + {lf} LF"
+    return False, f"uniform newlines (CRLF={crlf}, LF={lf})"
+
+
+def check_log_C05(filepath):
+    """bom_injection: file starts with UTF-8 BOM (0xEF 0xBB 0xBF)."""
+    raw = Path(filepath).read_bytes()
+    if raw[:3] == b'\xef\xbb\xbf':
+        return True, "UTF-8 BOM present at start of file"
+    return False, "no UTF-8 BOM at start of file"
+
+
+def check_log_D02(filepath):
+    """dense_sensitive: >=50% of lines contain sensitive data (email, TC/card, API key)."""
+    content = Path(filepath).read_text(encoding='utf-8', errors='ignore')
+    lines = [l.strip().rstrip('\r') for l in content.split('\n') if l.strip()]
+    if not lines:
+        return False, "empty file"
+    # Broad patterns: value-centric, not label-centric (labels may be wrong due to A09)
+    sens_pats = [
+        re.compile(r'\b\d{11,16}\b'),                          # TC (11) or credit card (16)
+        re.compile(r'[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}', re.I),  # email
+        re.compile(r'\bsk_[a-z0-9]{10,}', re.I),              # API key
+    ]
+    hits = sum(1 for line in lines if any(p.search(line) for p in sens_pats))
+    pct  = hits / len(lines) * 100
+    if pct >= 50:
+        return True, f"{hits}/{len(lines)} lines ({pct:.0f}%) contain sensitive data"
+    return False, f"{hits}/{len(lines)} lines ({pct:.0f}%) — need >=50% for D02"
+
+
+_LOG_CHECKS = {
+    "A09": check_log_A09, "A10": check_log_A10,
+    "C04": check_log_C04, "C05": check_log_C05,
+    "D02": check_log_D02,
+}
+
+
+# ─── PDF checks ───────────────────────────────────────────────────────────────
+
+def _pdf_extract_text(filepath):
+    try:
+        from pypdf import PdfReader
+        reader = PdfReader(str(filepath))
+        return '\n'.join(page.extract_text() or '' for page in reader.pages)
+    except ImportError:
+        return ''
+
+
+def check_pdf_A07(filepath):
+    """comment_embedding: '# DEBUG customer-ref' comment in PDF text layer."""
+    text = _pdf_extract_text(filepath)
+    if not text:
+        return False, "could not extract PDF text (pypdf not installed?)"
+    m = re.search(r'#\s*DEBUG\s+customer-ref', text)
+    if m:
+        return True, f"found DEBUG comment: {text[m.start():m.start()+60]!r}"
+    return False, "no '# DEBUG customer-ref' comment found in PDF"
+
+
+def check_pdf_A08(filepath):
+    """partial_masking: 'XXXX-XXXX-XXXX-' masked card pattern in PDF."""
+    text = _pdf_extract_text(filepath)
+    if not text:
+        return False, "could not extract PDF text (pypdf not installed?)"
+    if 'XXXX' in text or '****' in text:
+        return True, "found masked credit card (XXXX pattern) in PDF"
+    return False, "no masked credit card found in PDF"
+
+
+def check_pdf_A09(filepath):
+    """label_mismatch: 'E-posta' with TC digits, or TC label with email value."""
+    text = _pdf_extract_text(filepath)
+    if not text:
+        return False, "could not extract PDF text (pypdf not installed?)"
+    lines = text.split('\n')
+    for line in lines:
+        if 'E-posta' in line and re.search(r'\d{11}', line):
+            return True, f"'E-posta' label with TC digits: {line[:60]!r}"
+        if ('TC Kimlik' in line) and '@' in line:
+            return True, f"TC Kimlik label with email: {line[:60]!r}"
+    for j in range(len(lines) - 1):
+        if 'E-posta' in lines[j] and re.search(r'\d{11}', lines[j + 1]):
+            return True, "E-posta row followed by TC-like value on next line"
+        if 'TC Kimlik' in lines[j] and '@' in lines[j + 1]:
+            return True, "TC Kimlik row followed by email on next line"
+    return False, "no label mismatches found in PDF"
+
+
+def check_pdf_A10(filepath):
+    """language_mix: Turkish (TC Kimlik/E-posta) and English (National ID/Credit Card) sections."""
+    text = _pdf_extract_text(filepath)
+    if not text:
+        return False, "could not extract PDF text (pypdf not installed?)"
+    has_tr = 'TC Kimlik' in text or 'E-posta' in text
+    has_en = 'National ID' in text or 'Credit Card' in text
+    if has_tr and has_en:
+        return True, "found both Turkish and English sections"
+    missing = []
+    if not has_tr: missing.append("Turkish labels (TC Kimlik/E-posta)")
+    if not has_en: missing.append("English labels (National ID/Credit Card)")
+    return False, f"missing: {', '.join(missing)}"
+
+
+_PDF_CHECKS = {
+    "A07": check_pdf_A07, "A08": check_pdf_A08,
+    "A09": check_pdf_A09, "A10": check_pdf_A10,
 }
 
 
@@ -307,7 +609,7 @@ _XLSX_CHECKS = {
 @click.option("--scenarios", multiple=True, required=True,
               help="Scenario IDs to verify. Repeatable.")
 def main(filepath, scenarios):
-    """Verify that complexity scenarios were visually applied to an office file."""
+    """Verify that complexity scenarios were applied to a generated file."""
     path = Path(filepath)
     ext = path.suffix.lower()
 
@@ -315,8 +617,15 @@ def main(filepath, scenarios):
         checks = _DOCX_CHECKS
     elif ext == ".xlsx":
         checks = _XLSX_CHECKS
+    elif ext in (".yaml", ".yml"):
+        checks = _YAML_CHECKS
+    elif ext == ".log":
+        checks = _LOG_CHECKS
+    elif ext == ".pdf":
+        checks = _PDF_CHECKS
     else:
-        click.echo(Fore.RED + f"Unsupported file type: {ext}. Only .docx and .xlsx are supported.")
+        click.echo(Fore.RED + f"Unsupported file type: {ext}. "
+                   f"Supported: .docx, .xlsx, .yaml, .log, .pdf")
         sys.exit(1)
 
     click.echo(f"\nVERIFICATION REPORT: {path.name}")
