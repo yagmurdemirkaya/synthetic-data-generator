@@ -22,7 +22,7 @@ from tqdm import tqdm
 from config.settings import (
     SUPPORTED_FORMATS, FILE_SIZE_PRESETS, TARGET_SIZE_PRESETS,
     POSITIVE_DIR, NEGATIVE_DIR, EDGE_CASES_DIR, MANIFESTS_DIR,
-    SENSITIVE_PATTERNS, GROUND_TRUTH_SUFFIX,
+    SENSITIVE_PATTERNS, GROUND_TRUTH_SUFFIX, FORMAT_CATEGORIES,
 )
 from src.core.size_estimator import SizeEstimator
 from config.complexity_catalog import COMPLEXITY_CATALOG
@@ -35,21 +35,43 @@ from src.generators.structured_generator import StructuredGenerator
 from src.generators.office_generator import OfficeGenerator
 from src.generators.code_generator import CodeGenerator
 from src.generators.negative_generator import NegativeGenerator
+from src.generators.image_generator import ImageGenerator
+from src.generators.markup_generator import MarkupGenerator
+from src.generators.data_generator import DataGenerator
+from src.generators.presentation_generator import PresentationGenerator
+from src.generators.archive_generator import ArchiveGenerator
+from src.generators.email_generator import EmailGenerator
+from src.generators.cad_generator import CadGenerator
+from src.generators.ebook_generator import EbookGenerator
 
 colorama_init(autoreset=True)
 
 _FORMAT_TO_GEN_TYPE = {
+    # Existing
     "txt": "text", "csv": "text", "log": "text",
     "json": "structured", "xml": "structured", "yaml": "structured",
     "py": "code", "js": "code", "sql": "code", "env": "code", "ini": "code",
     "docx": "office", "xlsx": "office", "pdf": "office",
+    # New
+    "png": "image", "jpeg": "image",
+    "java": "markup", "html": "markup", "css": "markup", "md": "markup",
+    "parquet": "data", "xls": "data", "odb": "data",
+    "pptx": "presentation", "ppt": "presentation",
+    "msg": "presentation", "pub": "presentation",
+    "zip": "archive", "rar": "archive", "tar": "archive",
+    "eml": "email",
+    "dwg": "cad", "dxf": "cad",
+    "epub": "ebook",
 }
+
+_NO_RECORD_COUNT = {"py", "js", "env", "ini", "css", "java", "html", "png", "jpeg",
+                    "dwg", "dxf", "zip", "rar", "tar"}
 
 def _build_gen_kwargs(fmt: str, record_count: int, scenarios: list) -> dict:
     """Map format to the kwargs its generate() method actually accepts."""
     if fmt == "log":
         return {"file_type": fmt, "line_count": record_count, "scenarios": scenarios}
-    if fmt in ("py", "js", "env", "ini", "sql"):
+    if fmt in _NO_RECORD_COUNT:
         return {"file_type": fmt, "scenarios": scenarios}
     return {"file_type": fmt, "record_count": record_count, "scenarios": scenarios}
 
@@ -68,11 +90,19 @@ def _make_generators(seed):
     mw = ManifestWriter(MANIFESTS_DIR)
     gt = GroundTruthRecorder()
     return dp, se, mw, gt, {
-        "text":      TextGenerator(dp, se, mw, gt),
-        "structured": StructuredGenerator(dp, se, mw, gt),
-        "office":    OfficeGenerator(dp, se, mw, gt),
-        "code":      CodeGenerator(dp, se, mw, gt),
-        "negative":  NegativeGenerator(dp, se, mw, gt),
+        "text":         TextGenerator(dp, se, mw, gt),
+        "structured":   StructuredGenerator(dp, se, mw, gt),
+        "office":       OfficeGenerator(dp, se, mw, gt),
+        "code":         CodeGenerator(dp, se, mw, gt),
+        "negative":     NegativeGenerator(dp, se, mw, gt),
+        "image":        ImageGenerator(dp, se, mw, gt),
+        "markup":       MarkupGenerator(dp, se, mw, gt),
+        "data":         DataGenerator(dp, se, mw, gt),
+        "presentation": PresentationGenerator(dp, se, mw, gt),
+        "archive":      ArchiveGenerator(dp, se, mw, gt),
+        "email":        EmailGenerator(dp, se, mw, gt),
+        "cad":          CadGenerator(dp, se, mw, gt),
+        "ebook":        EbookGenerator(dp, se, mw, gt),
     }
 
 
@@ -98,7 +128,7 @@ def cli():
 @click.option("--verbose/--no-verbose", default=False)
 def cmd_all(size, target_size, seed, formats, scenarios, output_dir, verbose):
     """Generate synthetic files for all (or selected) formats."""
-    formats = list(formats) if formats else SUPPORTED_FORMATS
+    formats = list(formats) if formats else list(_FORMAT_TO_GEN_TYPE.keys())
 
     invalid_fmts = [f for f in formats if f not in _FORMAT_TO_GEN_TYPE]
     if invalid_fmts:
@@ -246,7 +276,7 @@ def cmd_all(size, target_size, seed, formats, scenarios, output_dir, verbose):
 @cli.command("file")
 @click.argument("output_path", type=click.Path())
 @click.option("--format", "-f", "fmt", required=True,
-              type=click.Choice(SUPPORTED_FORMATS), help="File format to generate.")
+              type=click.Choice(list(_FORMAT_TO_GEN_TYPE.keys())), help="File format to generate.")
 @click.option("--records", "-n", default=20, show_default=True, type=int,
               help="Number of records.")
 @click.option("--target-size", default=None,
@@ -337,6 +367,13 @@ def cmd_list_scenarios():
             ])
         click.echo(tabulate(rows, headers=["ID", "Code", "Severity", "Description"],
                             tablefmt="simple"))
+
+    click.echo(Fore.CYAN + f"\n{'-' * 70}")
+    click.echo(Fore.CYAN + "  SUPPORTED FORMATS BY CATEGORY")
+    click.echo(Fore.CYAN + f"{'-' * 70}" + Style.RESET_ALL)
+    fmt_rows = [[Fore.GREEN + cat + Style.RESET_ALL, ', '.join(fmts)]
+                for cat, fmts in FORMAT_CATEGORIES.items()]
+    click.echo(tabulate(fmt_rows, headers=["Category", "Formats"], tablefmt="simple"))
 
 
 @cli.command("validate")

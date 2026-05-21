@@ -52,9 +52,63 @@ TARGET_SIZE_PRESETS = {
 }
 
 SUPPORTED_FORMATS = [
+    # Existing
     "txt", "csv", "json", "xml", "yaml", "log",
     "docx", "xlsx", "pdf", "py", "js", "sql", "env", "ini",
+    # New — Image
+    "png", "jpeg",
+    # New — Code/Markup
+    "java", "html", "css", "md",
+    # New — Data
+    "parquet", "xls",
+    # New — Office
+    "ppt", "pptx", "msg", "pub",
+    # New — Archive
+    "zip", "rar", "tar",
+    # New — Email
+    "eml",
+    # New — CAD
+    "dwg", "dxf",
+    # New — Ebook
+    "epub",
+    # New — Database
+    "odb",
 ]
+
+FORMAT_CATEGORIES = {
+    "text":     ["txt", "csv", "log", "md"],
+    "code":     ["py", "js", "java", "html", "css", "sql", "env", "ini"],
+    "data":     ["json", "xml", "yaml", "parquet", "xls", "xlsx", "odb"],
+    "office":   ["docx", "pdf", "ppt", "pptx", "msg", "pub"],
+    "image":    ["png", "jpeg"],
+    "archive":  ["zip", "rar", "tar"],
+    "email":    ["eml"],
+    "cad":      ["dwg", "dxf"],
+    "ebook":    ["epub"],
+}
+
+FORMAT_COMPLEXITY_MAP = {
+    "png":     ["A08", "D02"],
+    "jpeg":    ["A08", "D02"],
+    "java":    ["A01", "A02", "A04", "A07", "A08", "A09", "A10", "B04", "C01", "C04", "D01", "D02", "D03"],
+    "html":    ["A01", "A02", "A04", "A07", "A08", "A09", "A10", "B04", "C01", "C04", "D01", "D02", "D03", "D04"],
+    "css":     ["A04", "A07", "A09", "D02"],
+    "md":      ["A01", "A02", "A04", "A07", "A08", "A09", "A10", "C01", "C04", "D01", "D02", "D03", "D04"],
+    "parquet": ["A02", "A05", "A09", "B06", "B07", "D01", "D02"],
+    "xls":     ["A02", "A05", "A09", "A10", "B05", "B06", "B07", "D01", "D02"],
+    "ppt":     ["A08", "A09", "A10", "D01", "D02"],
+    "pptx":    ["A08", "A09", "A10", "D01", "D02"],
+    "msg":     ["A02", "A04", "A07", "A09", "A10", "D01", "D02"],
+    "pub":     ["A08", "A09", "A10", "D01", "D02"],
+    "zip":     ["B04", "D01", "D02"],
+    "rar":     ["B04", "D01", "D02"],
+    "tar":     ["B04", "D01", "D02"],
+    "eml":     ["A02", "A04", "A07", "A09", "A10", "C01", "C04", "C05", "D01", "D02"],
+    "dwg":     ["A09", "D02"],
+    "dxf":     ["A02", "A07", "A09", "D01", "D02"],
+    "epub":    ["A07", "A08", "A09", "A10", "D01", "D02"],
+    "odb":     ["A02", "A05", "A09", "B01", "B02", "B06", "B07", "D01", "D02"],
+}
 
 DEFAULT_LOCALE = "tr_TR"
 FAKER_SEED = None

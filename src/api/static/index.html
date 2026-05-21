@@ -1,0 +1,2314 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SDG — Synthetic Data Generator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=DM+Sans:wght@300;400;500;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* ── Variables ─────────────────────────────────────────────────────── */
+:root {
+  --bg-primary: #0A0D12;
+  --bg-secondary: #0F1318;
+  --bg-card: #141920;
+  --bg-hover: #1A2230;
+  --border: #1E2A3A;
+  --border-bright: #2A3F55;
+  --accent-blue: #00A8FF;
+  --accent-cyan: #00E5CC;
+  --accent-red: #FF3B5C;
+  --accent-amber: #FFB300;
+  --accent-green: #00E096;
+  --accent-purple: #9B59FF;
+  --text-primary: #E8EDF5;
+  --text-secondary: #7A8BA0;
+  --text-dim: #3D5268;
+  --glow-blue: 0 0 20px rgba(0,168,255,0.3);
+  --glow-cyan: 0 0 20px rgba(0,229,204,0.3);
+  --sidebar-w: 260px;
+  --font-display: 'Space Mono', monospace;
+  --font-body: 'DM Sans', sans-serif;
+  --font-code: 'JetBrains Mono', monospace;
+}
+
+/* ── Reset ─────────────────────────────────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; overflow: hidden; }
+body {
+  font-family: var(--font-body);
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font-size: 14px;
+  line-height: 1.5;
+  position: relative;
+}
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(0,168,255,0.025) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0,168,255,0.025) 1px, transparent 1px);
+  background-size: 40px 40px;
+  pointer-events: none;
+  z-index: 0;
+}
+button { cursor: pointer; border: none; background: none; font-family: inherit; }
+input, select { font-family: inherit; }
+a { color: inherit; text-decoration: none; }
+::-webkit-scrollbar { width: 4px; height: 4px; }
+::-webkit-scrollbar-track { background: var(--bg-secondary); }
+::-webkit-scrollbar-thumb { background: var(--border-bright); border-radius: 2px; }
+
+/* ── Animations ────────────────────────────────────────────────────── */
+@keyframes scanline {
+  0%   { background-position: 0 0; }
+  100% { background-position: 0 200px; }
+}
+@keyframes shimmer {
+  0%   { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+@keyframes pulse-dot {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50%       { opacity: 0.4; transform: scale(0.7); }
+}
+@keyframes fadeInUp {
+  from { opacity: 0; transform: translateY(12px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+@keyframes slideInRight {
+  from { transform: translateX(100%); }
+  to   { transform: translateX(0); }
+}
+@keyframes slideInLeft {
+  from { transform: translateX(-20px); opacity: 0; }
+  to   { transform: translateX(0); opacity: 1; }
+}
+@keyframes toastIn {
+  from { transform: translateX(120%); opacity: 0; }
+  to   { transform: translateX(0); opacity: 1; }
+}
+@keyframes toastOut {
+  from { transform: translateX(0); opacity: 1; }
+  to   { transform: translateX(120%); opacity: 0; }
+}
+@keyframes countUp { from { opacity: 0; } to { opacity: 1; } }
+@keyframes spin {
+  0%   { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+@keyframes genPulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(0,229,204,0.4); }
+  50%       { box-shadow: 0 0 0 8px rgba(0,229,204,0); }
+}
+
+/* ── Layout ────────────────────────────────────────────────────────── */
+.app { display: flex; height: 100vh; position: relative; z-index: 1; }
+
+/* ── Sidebar ───────────────────────────────────────────────────────── */
+.sidebar {
+  width: var(--sidebar-w);
+  background: var(--bg-secondary);
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  position: relative;
+  z-index: 10;
+  transition: width 0.3s ease;
+}
+.sidebar-logo {
+  padding: 24px 20px 20px;
+  border-bottom: 1px solid var(--border);
+  position: relative;
+}
+.sidebar-logo::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    0deg, transparent, transparent 3px,
+    rgba(0,229,204,0.015) 3px, rgba(0,229,204,0.015) 4px
+  );
+  pointer-events: none;
+  animation: scanline 6s linear infinite;
+}
+.logo-title {
+  font-family: var(--font-display);
+  font-size: 28px;
+  font-weight: 700;
+  color: var(--accent-cyan);
+  letter-spacing: 4px;
+  line-height: 1;
+}
+.logo-sub {
+  font-size: 10px;
+  color: var(--text-dim);
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  margin-top: 4px;
+}
+.logo-status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+.status-dot {
+  width: 7px; height: 7px;
+  border-radius: 50%;
+  background: var(--accent-green);
+  animation: pulse-dot 2s ease-in-out infinite;
+}
+.status-dot.offline { background: var(--accent-red); }
+
+.sidebar-nav { flex: 1; padding: 16px 12px; display: flex; flex-direction: column; gap: 2px; }
+.nav-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 12px;
+  border-radius: 8px;
+  cursor: pointer;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  transition: all 0.2s;
+  border: 1px solid transparent;
+  animation: slideInLeft 0.4s ease both;
+}
+.nav-item:nth-child(1) { animation-delay: 0.05s; }
+.nav-item:nth-child(2) { animation-delay: 0.10s; }
+.nav-item:nth-child(3) { animation-delay: 0.15s; }
+.nav-item:nth-child(4) { animation-delay: 0.20s; }
+.nav-item:nth-child(5) { animation-delay: 0.25s; }
+.nav-item:hover { background: var(--bg-hover); color: var(--text-primary); border-color: var(--border); }
+.nav-item.active {
+  background: rgba(0,229,204,0.08);
+  color: var(--accent-cyan);
+  border-color: rgba(0,229,204,0.2);
+  box-shadow: var(--glow-cyan);
+}
+.nav-icon { font-size: 16px; width: 20px; text-align: center; flex-shrink: 0; }
+.nav-label { flex: 1; }
+
+.sidebar-bottom {
+  padding: 14px 20px;
+  border-top: 1px solid var(--border);
+  font-size: 11px;
+  color: var(--text-dim);
+  font-family: var(--font-display);
+}
+
+/* ── Main ──────────────────────────────────────────────────────────── */
+.main {
+  flex: 1;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.panel-header {
+  padding: 20px 28px 16px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-shrink: 0;
+  background: var(--bg-secondary);
+}
+.panel-title {
+  font-family: var(--font-display);
+  font-size: 16px;
+  color: var(--text-primary);
+  letter-spacing: 1px;
+}
+.panel-subtitle { font-size: 12px; color: var(--text-secondary); margin-top: 2px; }
+.panel-body { flex: 1; overflow-y: auto; padding: 24px 28px; }
+
+/* ── Panel visibility ──────────────────────────────────────────────── */
+.panel { display: none; height: 100%; flex-direction: column; animation: fadeInUp 0.3s ease; }
+.panel.active { display: flex; }
+
+/* ── Cards ─────────────────────────────────────────────────────────── */
+.card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 16px;
+}
+.card-title {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+  margin-bottom: 12px;
+}
+
+/* ── Generate Panel ────────────────────────────────────────────────── */
+.gen-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+.section { margin-bottom: 20px; }
+.section-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+  margin-bottom: 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Format grid */
+.format-category-group { margin-bottom: 14px; }
+.format-cat-label {
+  font-size: 10px;
+  color: var(--text-dim);
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  margin-bottom: 6px;
+}
+.format-grid { display: flex; flex-wrap: wrap; gap: 5px; }
+.fmt-btn {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 9px;
+  border-radius: 5px;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-family: var(--font-display);
+  cursor: pointer;
+  transition: all 0.15s;
+  position: relative;
+}
+.fmt-btn::before {
+  content: '';
+  position: absolute;
+  left: 0; top: 0; bottom: 0;
+  width: 2px;
+  border-radius: 5px 0 0 5px;
+  background: var(--border);
+  transition: background 0.15s;
+}
+.fmt-btn:hover { background: var(--bg-hover); color: var(--text-primary); border-color: var(--border-bright); }
+.fmt-btn:hover::before { background: var(--accent-blue); }
+.fmt-btn.selected {
+  background: rgba(0,168,255,0.1);
+  border-color: var(--accent-blue);
+  color: var(--accent-blue);
+  box-shadow: var(--glow-blue);
+}
+.fmt-btn.selected::before { background: var(--accent-blue); }
+.fmt-btn[data-cat="text"]::before { background: var(--accent-blue); }
+.fmt-btn[data-cat="code"]::before { background: var(--accent-amber); }
+.fmt-btn[data-cat="data"]::before { background: var(--accent-purple); }
+.fmt-btn[data-cat="office"]::before { background: var(--accent-green); }
+.fmt-btn[data-cat="image"]::before { background: var(--accent-red); }
+.fmt-btn[data-cat="archive"]::before { background: var(--text-secondary); }
+.fmt-btn[data-cat="email"]::before { background: var(--accent-cyan); }
+.fmt-btn[data-cat="cad"]::before { background: var(--accent-amber); }
+.fmt-btn[data-cat="ebook"]::before { background: var(--accent-purple); }
+
+.multi-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.toggle-switch {
+  width: 32px; height: 16px;
+  background: var(--border);
+  border-radius: 8px;
+  position: relative;
+  transition: background 0.2s;
+}
+.toggle-switch.on { background: var(--accent-cyan); }
+.toggle-switch::after {
+  content: '';
+  position: absolute;
+  top: 2px; left: 2px;
+  width: 12px; height: 12px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.2s;
+}
+.toggle-switch.on::after { transform: translateX(16px); }
+
+/* Size section */
+.size-type-tabs {
+  display: flex;
+  gap: 2px;
+  background: var(--bg-secondary);
+  border-radius: 6px;
+  padding: 2px;
+  margin-bottom: 10px;
+  width: fit-content;
+}
+.size-tab {
+  padding: 5px 14px;
+  border-radius: 5px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.size-tab.active { background: var(--bg-card); color: var(--text-primary); }
+.presets { display: flex; flex-wrap: wrap; gap: 6px; }
+.preset-btn {
+  padding: 5px 12px;
+  border-radius: 5px;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
+  font-size: 12px;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.preset-btn:hover { border-color: var(--accent-blue); color: var(--accent-blue); }
+.preset-btn.active { background: rgba(0,168,255,0.1); border-color: var(--accent-blue); color: var(--accent-blue); }
+.size-custom { display: flex; gap: 6px; align-items: center; margin-top: 8px; }
+
+/* Inputs */
+.sdg-input {
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  color: var(--text-primary);
+  border-radius: 6px;
+  padding: 7px 12px;
+  font-size: 13px;
+  outline: none;
+  width: 100%;
+  transition: border-color 0.2s;
+}
+.sdg-input:focus { border-color: var(--accent-blue); }
+.sdg-input::placeholder { color: var(--text-dim); }
+.input-row { display: flex; gap: 8px; align-items: center; }
+.input-ext {
+  font-family: var(--font-display);
+  font-size: 12px;
+  color: var(--accent-cyan);
+  white-space: nowrap;
+}
+.seed-row { display: flex; gap: 8px; }
+.btn-sm {
+  padding: 7px 12px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s;
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
+  background: var(--bg-secondary);
+  white-space: nowrap;
+}
+.btn-sm:hover { border-color: var(--accent-blue); color: var(--accent-blue); }
+
+/* Scenario picker */
+.scenario-actions { display: flex; gap: 6px; margin-bottom: 12px; flex-wrap: wrap; }
+.sc-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; max-height: 380px; overflow-y: auto; }
+.sc-card {
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 9px 10px;
+  cursor: pointer;
+  transition: all 0.15s;
+  border-left: 3px solid var(--border);
+  position: relative;
+}
+.sc-card:hover { background: var(--bg-hover); border-color: var(--border-bright); }
+.sc-card.selected {
+  border-color: var(--accent-cyan);
+  background: rgba(0,229,204,0.06);
+  box-shadow: 0 0 12px rgba(0,229,204,0.15);
+}
+.sc-card.selected::after {
+  content: '✓';
+  position: absolute;
+  top: 6px; right: 8px;
+  font-size: 11px;
+  color: var(--accent-cyan);
+}
+.sc-card[data-cat="text"] { border-left-color: var(--accent-blue); }
+.sc-card[data-cat="structural"] { border-left-color: var(--accent-amber); }
+.sc-card[data-cat="encoding"] { border-left-color: var(--accent-purple); }
+.sc-card[data-cat="size"] { border-left-color: var(--accent-green); }
+.sc-id {
+  font-family: var(--font-display);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1px;
+}
+.sc-id[data-cat="text"] { color: var(--accent-blue); }
+.sc-id[data-cat="structural"] { color: var(--accent-amber); }
+.sc-id[data-cat="encoding"] { color: var(--accent-purple); }
+.sc-id[data-cat="size"] { color: var(--accent-green); }
+.sc-code { font-family: var(--font-display); font-size: 10px; color: var(--text-secondary); }
+.sc-name { font-size: 11px; color: var(--text-primary); margin-top: 2px; font-weight: 500; }
+.sc-desc { font-size: 10px; color: var(--text-secondary); margin-top: 3px; line-height: 1.3; }
+.sev-dot {
+  display: inline-block;
+  width: 6px; height: 6px;
+  border-radius: 50%;
+  margin-left: 4px;
+  vertical-align: middle;
+}
+.sev-high { background: var(--accent-red); }
+.sev-medium { background: var(--accent-amber); }
+.sev-low { background: var(--accent-green); }
+
+.selected-pills { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 10px; min-height: 24px; }
+.pill {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 20px;
+  font-size: 11px;
+  font-family: var(--font-display);
+  background: rgba(0,229,204,0.1);
+  border: 1px solid rgba(0,229,204,0.3);
+  color: var(--accent-cyan);
+}
+.pill-x {
+  cursor: pointer;
+  font-size: 13px;
+  line-height: 1;
+  opacity: 0.6;
+}
+.pill-x:hover { opacity: 1; }
+
+/* Generate button area */
+.gen-footer {
+  padding: 16px 28px;
+  border-top: 1px solid var(--border);
+  background: var(--bg-secondary);
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-shrink: 0;
+}
+.gen-info { font-size: 12px; color: var(--text-secondary); flex: 1; }
+.gen-info span { color: var(--accent-cyan); font-family: var(--font-display); }
+.btn-generate {
+  padding: 12px 32px;
+  border-radius: 8px;
+  background: var(--accent-cyan);
+  color: #0A0D12;
+  font-size: 14px;
+  font-weight: 700;
+  font-family: var(--font-display);
+  letter-spacing: 1px;
+  cursor: pointer;
+  transition: all 0.2s;
+  border: none;
+}
+.btn-generate:hover { background: #00fde0; box-shadow: var(--glow-cyan); }
+.btn-generate:disabled { background: var(--border); color: var(--text-dim); cursor: not-allowed; animation: none; }
+.btn-generate.ready { animation: genPulse 2s ease-in-out infinite; }
+
+/* ── Progress Overlay ──────────────────────────────────────────────── */
+.overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(10,13,18,0.92);
+  z-index: 100;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  backdrop-filter: blur(4px);
+}
+.overlay.visible { display: flex; }
+.progress-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-bright);
+  border-radius: 14px;
+  padding: 32px;
+  width: 560px;
+  max-width: 90vw;
+  box-shadow: 0 0 60px rgba(0,229,204,0.1);
+}
+.prog-header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 20px;
+}
+.prog-spinner {
+  font-size: 24px;
+  color: var(--accent-cyan);
+  animation: spin 1.5s linear infinite;
+  display: inline-block;
+}
+.prog-title { font-family: var(--font-display); font-size: 15px; color: var(--text-primary); }
+.prog-file { font-size: 12px; color: var(--accent-cyan); font-family: var(--font-code); margin-top: 3px; }
+.prog-bar-wrap {
+  background: var(--bg-secondary);
+  border-radius: 4px;
+  height: 6px;
+  overflow: hidden;
+  margin: 16px 0 8px;
+}
+.prog-bar-fill {
+  height: 100%;
+  border-radius: 4px;
+  background: linear-gradient(90deg, var(--accent-blue) 0%, var(--accent-cyan) 50%, var(--accent-blue) 100%);
+  background-size: 200% 100%;
+  animation: shimmer 1.8s linear infinite;
+  transition: width 0.5s ease;
+}
+.prog-pct {
+  font-family: var(--font-display);
+  font-size: 12px;
+  color: var(--text-secondary);
+  text-align: right;
+}
+.prog-log {
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 10px;
+  height: 140px;
+  overflow-y: auto;
+  font-family: var(--font-code);
+  font-size: 11px;
+  color: var(--text-secondary);
+  margin-top: 14px;
+  line-height: 1.7;
+}
+.prog-log .log-ok { color: var(--accent-green); }
+.prog-log .log-info { color: var(--accent-blue); }
+.prog-actions { display: flex; gap: 10px; margin-top: 16px; }
+.btn-primary {
+  padding: 9px 18px;
+  border-radius: 7px;
+  background: var(--accent-cyan);
+  color: #0A0D12;
+  font-weight: 600;
+  font-size: 13px;
+  cursor: pointer;
+  border: none;
+  transition: all 0.2s;
+}
+.btn-primary:hover { background: #00fde0; }
+.btn-secondary {
+  padding: 9px 18px;
+  border-radius: 7px;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
+  font-size: 13px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+.btn-secondary:hover { border-color: var(--accent-blue); color: var(--accent-blue); }
+
+/* ── Files Panel ───────────────────────────────────────────────────── */
+.files-filter {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 14px 28px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-secondary);
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+.files-filter .sdg-input { width: 180px; }
+.sdg-select {
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  color: var(--text-primary);
+  border-radius: 6px;
+  padding: 7px 10px;
+  font-size: 12px;
+  outline: none;
+  cursor: pointer;
+}
+.files-stats-bar {
+  display: flex;
+  gap: 20px;
+  padding: 10px 28px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-secondary);
+  font-size: 11px;
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+.files-stats-bar strong { color: var(--text-primary); font-family: var(--font-display); }
+.file-list { flex: 1; overflow-y: auto; }
+.file-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 28px;
+  border-bottom: 1px solid var(--border);
+  cursor: pointer;
+  transition: background 0.15s;
+  animation: fadeInUp 0.25s ease both;
+}
+.file-row:hover { background: var(--bg-hover); }
+.fmt-badge {
+  font-family: var(--font-display);
+  font-size: 10px;
+  font-weight: 700;
+  padding: 4px 7px;
+  border-radius: 4px;
+  min-width: 42px;
+  text-align: center;
+  flex-shrink: 0;
+  letter-spacing: 0.5px;
+}
+.fmt-badge.text   { background: rgba(0,168,255,0.15); color: var(--accent-blue); }
+.fmt-badge.code   { background: rgba(255,179,0,0.15); color: var(--accent-amber); }
+.fmt-badge.data   { background: rgba(155,89,255,0.15); color: var(--accent-purple); }
+.fmt-badge.office { background: rgba(0,224,150,0.15); color: var(--accent-green); }
+.fmt-badge.image  { background: rgba(255,59,92,0.15); color: var(--accent-red); }
+.fmt-badge.archive{ background: rgba(122,139,160,0.15); color: var(--text-secondary); }
+.fmt-badge.email  { background: rgba(0,229,204,0.15); color: var(--accent-cyan); }
+.fmt-badge.cad    { background: rgba(255,179,0,0.15); color: var(--accent-amber); }
+.fmt-badge.ebook  { background: rgba(155,89,255,0.15); color: var(--accent-purple); }
+.file-info { flex: 1; min-width: 0; }
+.file-name { font-size: 13px; color: var(--text-primary); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.file-meta { font-size: 11px; color: var(--text-secondary); margin-top: 2px; display: flex; gap: 12px; flex-wrap: wrap; }
+.file-scenarios { display: flex; gap: 4px; margin-top: 4px; flex-wrap: wrap; }
+.sc-pill {
+  font-family: var(--font-display);
+  font-size: 9px;
+  padding: 2px 6px;
+  border-radius: 3px;
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
+}
+.truth-indicator { font-size: 13px; flex-shrink: 0; }
+.truth-ok { color: var(--accent-green); }
+.truth-missing { color: var(--accent-red); }
+.file-actions { display: flex; gap: 4px; flex-shrink: 0; }
+.icon-btn {
+  width: 28px; height: 28px;
+  border-radius: 5px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 13px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.15s;
+}
+.icon-btn:hover { background: var(--bg-hover); color: var(--text-primary); border-color: var(--border-bright); }
+.icon-btn.danger:hover { border-color: var(--accent-red); color: var(--accent-red); }
+.empty-state {
+  text-align: center;
+  padding: 60px 20px;
+  color: var(--text-secondary);
+}
+.empty-state .empty-icon { font-size: 48px; margin-bottom: 16px; opacity: 0.3; }
+.empty-state p { font-size: 14px; }
+
+/* ── Preview Panel ─────────────────────────────────────────────────── */
+.preview-panel {
+  position: fixed;
+  top: 0; right: 0; bottom: 0;
+  width: 50%;
+  background: var(--bg-secondary);
+  border-left: 1px solid var(--border-bright);
+  z-index: 50;
+  display: none;
+  flex-direction: column;
+  animation: slideInRight 0.3s ease;
+  box-shadow: -20px 0 60px rgba(0,0,0,0.5);
+}
+.preview-panel.open { display: flex; }
+.preview-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+.preview-filename { flex: 1; font-size: 13px; font-family: var(--font-code); color: var(--accent-cyan); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.preview-tabs {
+  display: flex;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+  background: var(--bg-card);
+}
+.preview-tab {
+  padding: 9px 18px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+  transition: all 0.15s;
+}
+.preview-tab.active { color: var(--accent-cyan); border-bottom-color: var(--accent-cyan); }
+.preview-body { flex: 1; overflow-y: auto; padding: 16px; }
+.code-view {
+  font-family: var(--font-code);
+  font-size: 12px;
+  color: var(--text-primary);
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-all;
+  background: var(--bg-card);
+  border-radius: 6px;
+  padding: 14px;
+  border: 1px solid var(--border);
+}
+.truth-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.truth-table th {
+  background: var(--bg-card);
+  padding: 8px 10px;
+  text-align: left;
+  color: var(--text-secondary);
+  font-weight: 600;
+  font-size: 10px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  border-bottom: 1px solid var(--border);
+  position: sticky;
+  top: 0;
+}
+.truth-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+.truth-table tr:hover td { background: var(--bg-hover); }
+.clean-val { font-family: var(--font-code); color: var(--accent-cyan); font-size: 11px; }
+.recovery { font-size: 11px; color: var(--text-secondary); }
+
+/* ── Scenarios Panel ───────────────────────────────────────────────── */
+.cat-tabs {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 20px;
+  flex-wrap: wrap;
+}
+.cat-tab {
+  padding: 6px 14px;
+  border-radius: 20px;
+  border: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.cat-tab:hover { border-color: var(--border-bright); color: var(--text-primary); }
+.cat-tab.active.text-cat { border-color: var(--accent-blue); color: var(--accent-blue); background: rgba(0,168,255,0.1); }
+.cat-tab.active.struct-cat { border-color: var(--accent-amber); color: var(--accent-amber); background: rgba(255,179,0,0.1); }
+.cat-tab.active.enc-cat { border-color: var(--accent-purple); color: var(--accent-purple); background: rgba(155,89,255,0.1); }
+.cat-tab.active.size-cat { border-color: var(--accent-green); color: var(--accent-green); background: rgba(0,224,150,0.1); }
+.cat-tab.active.all-cat { border-color: var(--text-secondary); color: var(--text-primary); background: var(--bg-hover); }
+.sc-detail-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
+.sc-detail-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 16px;
+  border-left: 3px solid var(--border);
+  cursor: pointer;
+  transition: all 0.2s;
+  animation: fadeInUp 0.3s ease both;
+}
+.sc-detail-card:hover { border-color: var(--border-bright); box-shadow: 0 4px 20px rgba(0,0,0,0.3); transform: translateY(-2px); }
+.sc-detail-card[data-cat="text"] { border-left-color: var(--accent-blue); }
+.sc-detail-card[data-cat="structural"] { border-left-color: var(--accent-amber); }
+.sc-detail-card[data-cat="encoding"] { border-left-color: var(--accent-purple); }
+.sc-detail-card[data-cat="size"] { border-left-color: var(--accent-green); }
+.sc-detail-top { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 8px; }
+.sc-id-badge {
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 700;
+}
+.sc-detail-badges { display: flex; gap: 5px; align-items: center; }
+.badge {
+  font-size: 10px;
+  padding: 2px 7px;
+  border-radius: 3px;
+  font-family: var(--font-display);
+}
+.badge-sev-high { background: rgba(255,59,92,0.15); color: var(--accent-red); }
+.badge-sev-med  { background: rgba(255,179,0,0.15); color: var(--accent-amber); }
+.badge-sev-low  { background: rgba(0,224,150,0.15); color: var(--accent-green); }
+.badge-impact   { background: rgba(155,89,255,0.15); color: var(--accent-purple); }
+.sc-detail-code { font-family: var(--font-display); font-size: 11px; color: var(--text-secondary); margin-bottom: 4px; }
+.sc-detail-name { font-size: 14px; font-weight: 600; color: var(--text-primary); margin-bottom: 6px; }
+.sc-detail-desc { font-size: 12px; color: var(--text-secondary); line-height: 1.5; margin-bottom: 10px; }
+.sc-fmt-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 10px; }
+.fmt-tag {
+  font-family: var(--font-display);
+  font-size: 9px;
+  padding: 2px 6px;
+  border-radius: 3px;
+  background: var(--bg-hover);
+  color: var(--text-dim);
+  border: 1px solid var(--border);
+}
+.sc-use-btn {
+  width: 100%;
+  padding: 7px;
+  border-radius: 6px;
+  border: 1px solid var(--border-bright);
+  color: var(--text-secondary);
+  font-size: 12px;
+  cursor: pointer;
+  transition: all 0.15s;
+  background: var(--bg-hover);
+  margin-top: 6px;
+}
+.sc-use-btn:hover { border-color: var(--accent-cyan); color: var(--accent-cyan); }
+
+/* ── Stats Panel ───────────────────────────────────────────────────── */
+.stat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 24px; }
+.stat-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 18px 16px;
+  border-top: 2px solid var(--accent-blue);
+  animation: fadeInUp 0.3s ease both;
+}
+.stat-card:nth-child(2) { border-top-color: var(--accent-cyan); }
+.stat-card:nth-child(3) { border-top-color: var(--accent-purple); }
+.stat-card:nth-child(4) { border-top-color: var(--accent-amber); }
+.stat-label { font-size: 10px; color: var(--text-secondary); letter-spacing: 1px; text-transform: uppercase; margin-bottom: 6px; }
+.stat-value { font-family: var(--font-display); font-size: 26px; font-weight: 700; color: var(--text-primary); }
+.stat-sub { font-size: 11px; color: var(--text-secondary); margin-top: 4px; }
+.chart-section { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.chart-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
+.bar-chart { margin-top: 12px; }
+.bar-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 11px; }
+.bar-label { width: 60px; color: var(--text-secondary); text-align: right; flex-shrink: 0; font-family: var(--font-display); font-size: 10px; }
+.bar-track { flex: 1; background: var(--bg-secondary); border-radius: 3px; height: 14px; overflow: hidden; }
+.bar-fill { height: 100%; border-radius: 3px; transition: width 1s ease; }
+.bar-count { width: 28px; color: var(--text-secondary); font-size: 10px; }
+.category-bars { margin-top: 12px; }
+.cat-bar-row { margin-bottom: 10px; }
+.cat-bar-label { font-size: 11px; color: var(--text-secondary); margin-bottom: 3px; display: flex; justify-content: space-between; }
+.cat-bar-track { background: var(--bg-secondary); border-radius: 3px; height: 10px; overflow: hidden; }
+.cat-bar-fill { height: 100%; border-radius: 3px; transition: width 1.2s ease; }
+
+/* ── History Panel ─────────────────────────────────────────────────── */
+.history-list { display: flex; flex-direction: column; gap: 10px; }
+.history-item {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 16px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  animation: fadeInUp 0.3s ease both;
+  transition: border-color 0.2s;
+}
+.history-item:hover { border-color: var(--border-bright); }
+.hist-time { font-family: var(--font-display); font-size: 11px; color: var(--text-secondary); flex-shrink: 0; text-align: center; }
+.hist-time .hist-date { font-size: 13px; color: var(--text-primary); }
+.hist-info { flex: 1; }
+.hist-title { font-size: 13px; color: var(--text-primary); font-weight: 500; }
+.hist-formats { display: flex; gap: 4px; margin-top: 6px; flex-wrap: wrap; }
+.hist-actions { display: flex; gap: 6px; }
+.hist-status {
+  font-size: 11px;
+  padding: 3px 8px;
+  border-radius: 3px;
+  font-family: var(--font-display);
+}
+.hist-status.ok { background: rgba(0,224,150,0.15); color: var(--accent-green); }
+.hist-status.err { background: rgba(255,59,92,0.15); color: var(--accent-red); }
+
+/* ── Toasts ────────────────────────────────────────────────────────── */
+.toasts {
+  position: fixed;
+  top: 16px; right: 16px;
+  z-index: 200;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+}
+.toast {
+  min-width: 260px;
+  max-width: 360px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-bright);
+  border-radius: 8px;
+  padding: 12px 16px;
+  font-size: 13px;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  pointer-events: all;
+  animation: toastIn 0.3s ease both;
+}
+.toast.toast-success { border-left: 3px solid var(--accent-green); }
+.toast.toast-error   { border-left: 3px solid var(--accent-red); }
+.toast.toast-warn    { border-left: 3px solid var(--accent-amber); }
+.toast.toast-info    { border-left: 3px solid var(--accent-blue); }
+.toast-icon { font-size: 16px; flex-shrink: 0; }
+.toast-text { flex: 1; color: var(--text-primary); }
+.toast.dismissing { animation: toastOut 0.3s ease forwards; }
+
+/* ── Misc ──────────────────────────────────────────────────────────── */
+.loading { color: var(--text-secondary); font-size: 13px; padding: 20px; text-align: center; }
+.spacer { flex: 1; }
+.divider { height: 1px; background: var(--border); margin: 16px 0; }
+.text-cyan { color: var(--accent-cyan); }
+.text-code { font-family: var(--font-code); }
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(10,13,18,0.85);
+  z-index: 80;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  backdrop-filter: blur(3px);
+}
+.modal-overlay.open { display: flex; }
+.modal {
+  background: var(--bg-card);
+  border: 1px solid var(--border-bright);
+  border-radius: 12px;
+  width: 600px;
+  max-width: 90vw;
+  max-height: 80vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.modal-header {
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-shrink: 0;
+}
+.modal-title { font-family: var(--font-display); font-size: 14px; }
+.modal-body { flex: 1; overflow-y: auto; padding: 20px; }
+
+/* ── Responsive ────────────────────────────────────────────────────── */
+@media (max-width: 1200px) {
+  :root { --sidebar-w: 60px; }
+  .nav-label, .logo-sub, .sidebar-bottom, .logo-status span { display: none; }
+  .nav-item { justify-content: center; gap: 0; }
+  .logo-title { font-size: 16px; letter-spacing: 2px; }
+  .sidebar-logo { padding: 14px 10px; }
+}
+@media (max-width: 900px) {
+  .gen-cols { grid-template-columns: 1fr; }
+  .stat-grid { grid-template-columns: 1fr 1fr; }
+  .chart-section { grid-template-columns: 1fr; }
+  .sc-detail-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 768px) {
+  .app { flex-direction: column; }
+  .sidebar { width: 100%; height: 56px; flex-direction: row; }
+  .sidebar-logo { display: none; }
+  .sidebar-nav { flex-direction: row; padding: 8px; }
+  .nav-item { flex-direction: column; gap: 2px; font-size: 9px; padding: 6px 8px; }
+  .nav-icon { font-size: 18px; }
+  .sidebar-bottom { display: none; }
+  .preview-panel { width: 100%; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- ── Sidebar ──────────────────────────────────────────────────── -->
+  <nav class="sidebar" id="sidebar">
+    <div class="sidebar-logo">
+      <div class="logo-title">SDG</div>
+      <div class="logo-sub">synthetic-data-generator</div>
+      <div class="logo-status">
+        <span class="status-dot" id="status-dot"></span>
+        <span id="status-text">Bağlanıyor...</span>
+      </div>
+    </div>
+    <div class="sidebar-nav">
+      <div class="nav-item active" data-panel="generate">
+        <span class="nav-icon">⚡</span>
+        <span class="nav-label">Üret</span>
+      </div>
+      <div class="nav-item" data-panel="files">
+        <span class="nav-icon">◰</span>
+        <span class="nav-label">Dosyalar</span>
+      </div>
+      <div class="nav-item" data-panel="scenarios">
+        <span class="nav-icon">⬡</span>
+        <span class="nav-label">Senaryolar</span>
+      </div>
+      <div class="nav-item" data-panel="stats">
+        <span class="nav-icon">◎</span>
+        <span class="nav-label">İstatistikler</span>
+      </div>
+      <div class="nav-item" data-panel="history">
+        <span class="nav-icon">◷</span>
+        <span class="nav-label">Geçmiş</span>
+      </div>
+    </div>
+    <div class="sidebar-bottom">v1.0.0</div>
+  </nav>
+
+  <!-- ── Main ─────────────────────────────────────────────────────── -->
+  <main class="main">
+
+    <!-- ── Generate Panel ──────────────────────────────────────────── -->
+    <section class="panel active" id="panel-generate">
+      <div class="panel-header">
+        <div>
+          <div class="panel-title">⚡ ÜRET</div>
+          <div class="panel-subtitle">Karmaşık sentetik PII dosyaları oluştur</div>
+        </div>
+      </div>
+      <div class="panel-body" style="padding-bottom:0;">
+        <div class="gen-cols">
+          <!-- Left: Configuration -->
+          <div class="left-col" style="overflow-y:auto; padding-right:4px;">
+            <div class="section">
+              <div class="section-label">
+                Dosya Formatı
+                <label class="multi-toggle" id="multi-toggle">
+                  <div class="toggle-switch" id="multi-switch"></div>
+                  <span>Çoklu Format</span>
+                </label>
+              </div>
+              <div id="format-grid"></div>
+            </div>
+
+            <div class="section">
+              <div class="section-label">Dosya Boyutu</div>
+              <div class="size-type-tabs">
+                <div class="size-tab active" id="tab-records">Kayıt Sayısı</div>
+                <div class="size-tab" id="tab-size">Hedef Boyut</div>
+              </div>
+              <div id="size-records">
+                <div class="presets" id="record-presets">
+                  <button class="preset-btn" data-val="5">5</button>
+                  <button class="preset-btn active" data-val="25">25</button>
+                  <button class="preset-btn" data-val="100">100</button>
+                  <button class="preset-btn" data-val="500">500</button>
+                  <button class="preset-btn" data-val="2000">2000</button>
+                </div>
+                <div class="size-custom" style="margin-top:8px;">
+                  <input type="number" class="sdg-input" id="record-input" placeholder="Özel sayı" min="1" max="10000" style="width:140px;">
+                </div>
+              </div>
+              <div id="size-target" style="display:none;">
+                <div class="presets">
+                  <button class="preset-btn" data-sz="10mb">10 MB</button>
+                  <button class="preset-btn" data-sz="50mb">50 MB</button>
+                  <button class="preset-btn" data-sz="100mb">100 MB</button>
+                  <button class="preset-btn" data-sz="500mb">500 MB</button>
+                  <button class="preset-btn" data-sz="1gb">1 GB</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="section">
+              <div class="section-label">Dosya Adı</div>
+              <div class="input-row">
+                <input type="text" class="sdg-input" id="output-name" placeholder="ornek_musteri_verisi">
+                <span class="input-ext" id="output-ext">.csv</span>
+              </div>
+              <div style="margin-top:6px;">
+                <label class="multi-toggle" style="font-size:11px; color:var(--text-secondary);">
+                  <input type="checkbox" id="auto-name" checked style="display:none;">
+                  <div class="toggle-switch on" id="auto-name-switch"></div>
+                  <span>Otomatik isimlendir</span>
+                </label>
+              </div>
+            </div>
+
+            <div class="section">
+              <div class="section-label">Seed (Tekrarlanabilirlik)</div>
+              <div class="seed-row">
+                <input type="number" class="sdg-input" id="seed-input" placeholder="Rastgele (boş bırak)">
+                <button class="btn-sm" id="rand-seed-btn">🎲 Rastgele</button>
+              </div>
+              <div style="font-size:11px; color:var(--text-dim); margin-top:5px;">Aynı seed → aynı veri (tekrarlanabilir üretim)</div>
+            </div>
+          </div>
+
+          <!-- Right: Scenario picker -->
+          <div class="right-col" style="border-left:1px solid var(--border); padding-left:20px; overflow-y:auto; max-height:calc(100vh - 200px);">
+            <div class="section-label" style="margin-bottom:8px;">
+              Karmaşıklık Senaryoları
+            </div>
+            <div style="font-size:11px; color:var(--text-secondary); margin-bottom:10px;" id="sc-hint">Seçili format için uygulanabilir senaryolar</div>
+            <div class="scenario-actions">
+              <button class="btn-sm" id="sc-random">🎲 Rastgele Seç</button>
+              <button class="btn-sm" id="sc-all">Tümünü Seç</button>
+              <button class="btn-sm" id="sc-clear">Temizle</button>
+            </div>
+            <div class="sc-grid" id="scenario-picker"></div>
+            <div style="margin-top:10px; font-size:11px; color:var(--text-secondary);">Seçilen Senaryolar</div>
+            <div class="selected-pills" id="selected-pills"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Generate footer -->
+      <div class="gen-footer">
+        <div class="gen-info" id="gen-info">Format seçin ve senaryoları belirleyin</div>
+        <button class="btn-generate" id="btn-generate" disabled>⚡ ÜRET</button>
+      </div>
+    </section>
+
+    <!-- ── Files Panel ──────────────────────────────────────────────── -->
+    <section class="panel" id="panel-files">
+      <div class="panel-header">
+        <div>
+          <div class="panel-title">◰ DOSYALAR</div>
+          <div class="panel-subtitle">Üretilen sentetik veri dosyaları</div>
+        </div>
+        <button class="btn-sm" id="refresh-files-btn">↻ Yenile</button>
+      </div>
+      <div class="files-stats-bar" id="files-stats-bar">
+        <span>Toplam: <strong id="st-total">—</strong></span>
+        <span>Ground Truth: <strong id="st-truth">—</strong></span>
+        <span>Boyut: <strong id="st-size">—</strong></span>
+      </div>
+      <div class="files-filter">
+        <input type="text" class="sdg-input" id="file-search" placeholder="🔍 Dosya ara...">
+        <select class="sdg-select" id="file-fmt-filter">
+          <option value="">Tüm Formatlar</option>
+        </select>
+        <select class="sdg-select" id="file-cat-filter">
+          <option value="">Tüm Kategoriler</option>
+          <option value="positive">Pozitif</option>
+          <option value="negative">Negatif</option>
+          <option value="edge_case">Edge Case</option>
+        </select>
+        <select class="sdg-select" id="file-sort">
+          <option value="date">Tarih ↓</option>
+          <option value="size">Boyut ↓</option>
+          <option value="name">İsim A→Z</option>
+        </select>
+      </div>
+      <div class="file-list" id="file-list">
+        <div class="loading">Dosyalar yükleniyor...</div>
+      </div>
+    </section>
+
+    <!-- ── Scenarios Panel ──────────────────────────────────────────── -->
+    <section class="panel" id="panel-scenarios">
+      <div class="panel-header">
+        <div>
+          <div class="panel-title">⬡ SENARYOLAR</div>
+          <div class="panel-subtitle">25 karmaşıklık senaryosu</div>
+        </div>
+      </div>
+      <div class="panel-body">
+        <div class="cat-tabs">
+          <div class="cat-tab all-cat active" data-cat="">Tümü (25)</div>
+          <div class="cat-tab text-cat" data-cat="text">Metin (10)</div>
+          <div class="cat-tab struct-cat" data-cat="structural">Yapısal (7)</div>
+          <div class="cat-tab enc-cat" data-cat="encoding">Encoding (5)</div>
+          <div class="cat-tab size-cat" data-cat="size">Boyut (4)</div>
+        </div>
+        <div class="sc-detail-grid" id="sc-detail-grid"></div>
+      </div>
+    </section>
+
+    <!-- ── Stats Panel ──────────────────────────────────────────────── -->
+    <section class="panel" id="panel-stats">
+      <div class="panel-header">
+        <div>
+          <div class="panel-title">◎ İSTATİSTİKLER</div>
+          <div class="panel-subtitle">Output dizini özeti</div>
+        </div>
+        <button class="btn-sm" id="refresh-stats-btn">↻ Yenile</button>
+      </div>
+      <div class="panel-body">
+        <div class="stat-grid" id="stat-grid">
+          <div class="stat-card"><div class="stat-label">Toplam Dosya</div><div class="stat-value" id="sv-files">—</div></div>
+          <div class="stat-card"><div class="stat-label">Ground Truth</div><div class="stat-value" id="sv-truth">—</div><div class="stat-sub" id="sv-truth-sub"></div></div>
+          <div class="stat-card"><div class="stat-label">Toplam Boyut</div><div class="stat-value" id="sv-size">—</div></div>
+          <div class="stat-card"><div class="stat-label">Hassas Değer</div><div class="stat-value" id="sv-pii">—</div></div>
+        </div>
+        <div class="chart-section">
+          <div class="chart-card">
+            <div class="card-title">Format Dağılımı</div>
+            <div class="bar-chart" id="format-chart"></div>
+          </div>
+          <div class="chart-card">
+            <div class="card-title">Kategori Dağılımı</div>
+            <div class="category-bars" id="category-chart"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── History Panel ────────────────────────────────────────────── -->
+    <section class="panel" id="panel-history">
+      <div class="panel-header">
+        <div>
+          <div class="panel-title">◷ GEÇMİŞ</div>
+          <div class="panel-subtitle">Üretim geçmişi ve manifest dosyaları</div>
+        </div>
+        <button class="btn-sm" id="refresh-history-btn">↻ Yenile</button>
+      </div>
+      <div class="panel-body">
+        <div class="history-list" id="history-list">
+          <div class="loading">Geçmiş yükleniyor...</div>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- ── Progress Overlay ─────────────────────────────────────────────── -->
+<div class="overlay" id="progress-overlay">
+  <div class="progress-card">
+    <div class="prog-header">
+      <span class="prog-spinner" id="prog-spinner">◈</span>
+      <div>
+        <div class="prog-title" id="prog-title">⚡ Üretim Devam Ediyor</div>
+        <div class="prog-file" id="prog-file">Başlatılıyor...</div>
+      </div>
+    </div>
+    <div class="prog-bar-wrap">
+      <div class="prog-bar-fill" id="prog-bar" style="width:0%"></div>
+    </div>
+    <div class="prog-pct" id="prog-pct">0%</div>
+    <div class="prog-log" id="prog-log"></div>
+    <div class="prog-actions" id="prog-actions" style="display:none;">
+      <button class="btn-primary" id="prog-view-files">Dosyaları Görüntüle</button>
+      <button class="btn-secondary" id="prog-new">Yeni Üretim</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── Preview Panel ────────────────────────────────────────────────── -->
+<div class="preview-panel" id="preview-panel">
+  <div class="preview-header">
+    <span class="preview-filename" id="preview-filename">—</span>
+    <button class="icon-btn" id="preview-close" title="Kapat">✕</button>
+  </div>
+  <div class="preview-tabs">
+    <div class="preview-tab active" data-ptab="content">İçerik</div>
+    <div class="preview-tab" data-ptab="truth">Ground Truth</div>
+    <div class="preview-tab" data-ptab="raw">Ham JSON</div>
+  </div>
+  <div class="preview-body" id="preview-body">
+    <div class="loading">Yükleniyor...</div>
+  </div>
+</div>
+
+<!-- ── Manifest Modal ───────────────────────────────────────────────── -->
+<div class="modal-overlay" id="manifest-modal">
+  <div class="modal">
+    <div class="modal-header">
+      <div class="modal-title">📋 Manifest Detayı</div>
+      <button class="icon-btn" id="manifest-modal-close">✕</button>
+    </div>
+    <div class="modal-body">
+      <pre class="code-view" id="manifest-content" style="font-size:11px;max-height:60vh;overflow-y:auto;"></pre>
+    </div>
+  </div>
+</div>
+
+<!-- ── Toasts ───────────────────────────────────────────────────────── -->
+<div class="toasts" id="toasts"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.5/socket.io.min.js"></script>
+<script>
+// ═══════════════════════════════════════════════════════════════════════
+//  App State
+// ═══════════════════════════════════════════════════════════════════════
+const S = {
+  scenarios: [],
+  formats: { categories: {}, format_map: {} },
+  selectedFormats: new Set(),
+  selectedScenarios: new Set(),
+  multiMode: false,
+  sizeMode: 'records',   // 'records' | 'target'
+  recordCount: 25,
+  targetSize: null,
+  autoName: true,
+  currentJob: null,
+  currentPreviewPath: null,
+  currentPreviewTruthPath: null,
+  previewData: { content: null, truth: null },
+  previewTab: 'content',
+  allFiles: [],
+  scenarioCatFilter: '',
+};
+
+const CATEGORY_COLORS = {
+  text: 'var(--accent-blue)',
+  code: 'var(--accent-amber)',
+  data: 'var(--accent-purple)',
+  office: 'var(--accent-green)',
+  image: 'var(--accent-red)',
+  archive: 'var(--text-secondary)',
+  email: 'var(--accent-cyan)',
+  cad: 'var(--accent-amber)',
+  ebook: 'var(--accent-purple)',
+};
+
+const BAR_COLORS = ['#00A8FF','#00E5CC','#9B59FF','#FFB300','#00E096','#FF3B5C','#7A8BA0'];
+
+function fmtCat(ext) {
+  for (const [cat, exts] of Object.entries(S.formats.categories || {})) {
+    if (exts.includes(ext)) return cat;
+  }
+  return 'data';
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+//  Socket.IO
+// ═══════════════════════════════════════════════════════════════════════
+const socket = io();
+
+socket.on('connect', () => {
+  document.getElementById('status-dot').classList.remove('offline');
+  document.getElementById('status-text').textContent = 'Bağlı';
+});
+socket.on('disconnect', () => {
+  document.getElementById('status-dot').classList.add('offline');
+  document.getElementById('status-text').textContent = 'Bağlantı Kesildi';
+});
+socket.on('job_progress', data => {
+  if (data.job_id !== S.currentJob) return;
+  updateProgress(data.progress_pct, data.current_step, data.message);
+});
+socket.on('job_complete', data => {
+  if (data.job_id !== S.currentJob) return;
+  completeProgress(data.files_generated);
+});
+socket.on('job_error', data => {
+  if (data.job_id !== S.currentJob) return;
+  errorProgress(data.error_message);
+});
+
+// ═══════════════════════════════════════════════════════════════════════
+//  Navigation
+// ═══════════════════════════════════════════════════════════════════════
+function navigateTo(panel) {
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  document.getElementById('panel-' + panel).classList.add('active');
+  document.querySelector(`.nav-item[data-panel="${panel}"]`).classList.add('active');
+  if (panel === 'files') loadFiles();
+  if (panel === 'stats') loadStats();
+  if (panel === 'history') loadHistory();
+  if (panel === 'scenarios') renderScenarioDetails();
+}
+
+document.querySelectorAll('.nav-item').forEach(el => {
+  el.addEventListener('click', () => navigateTo(el.dataset.panel));
+});
+
+// ═══════════════════════════════════════════════════════════════════════
+//  Load Data
+// ═══════════════════════════════════════════════════════════════════════
+async function api(path, opts) {
+  const r = await fetch(path, opts);
+  if (!r.ok) throw new Error(`API ${r.status}: ${r.statusText}`);
+  return r.json();
+}
+
+async function loadInitialData() {
+  try {
+    const [sc, fmt] = await Promise.all([
+      api('/api/scenarios'),
+      api('/api/formats'),
+    ]);
+    S.scenarios = sc.scenarios;
+    S.formats = fmt;
+    buildFormatGrid();
+    renderScenarioDetails();
+  } catch (e) {
+    toast('API bağlantısı kurulamadı: ' + e.message, 'error');
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+//  Format Grid
+// ═══════════════════════════════════════════════════════════════════════
+function buildFormatGrid() {
+  const container = document.getElementById('format-grid');
+  container.innerHTML = '';
+  for (const [cat, exts] of Object.entries(S.formats.categories)) {
+    const group = document.createElement('div');
+    group.className = 'format-category-group';
+    group.innerHTML = `<div class="format-cat-label">${catName(cat)}</div><div class="format-grid" id="fmtg-${cat}"></div>`;
+    container.appendChild(group);
+    const grid = group.querySelector('.format-grid');
+    exts.forEach(ext => {
+      const btn = document.createElement('button');
+      btn.className = 'fmt-btn';
+      btn.dataset.fmt = ext;
+      btn.dataset.cat = cat;
+      btn.textContent = '.' + ext;
+      btn.addEventListener('click', () => toggleFormat(ext, btn));
+      grid.appendChild(btn);
+    });
+  }
+}
+
+function catName(c) {
+  const map = {text:'Metin',code:'Kod',data:'Veri',office:'Ofis',image:'Görsel',archive:'Arşiv',email:'E-posta',cad:'CAD',ebook:'E-Kitap'};
+  return map[c] || c;
+}
+
+function toggleFormat(ext, btn) {
+  if (!S.multiMode) {
+    S.selectedFormats.clear();
+    document.querySelectorAll('.fmt-btn.selected').forEach(b => b.classList.remove('selected'));
+  }
+  if (S.selectedFormats.has(ext)) {
+    S.selectedFormats.delete(ext);
+    btn.classList.remove('selected');
+  } else {
+    S.selectedFormats.add(ext);
+    btn.classList.add('selected');
+  }
+  updateOutputExt();
+  filterScenariosForFormats();
+  updateGenInfo();
+  updateGenButton();
+}
+
+function updateOutputExt() {
+  const fmts = [...S.selectedFormats];
+  document.getElementById('output-ext').textContent =
+    fmts.length === 0 ? '' :
+    fmts.length === 1 ? '.' + fmts[0] :
+    `(${fmts.length} format)`;
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+//  Multi-mode toggle
+// ═══════════════════════════════════════════════════════════════════════
+document.getElementById('multi-toggle').addEventListener('click', e => {
+  e.preventDefault();
+  S.multiMode = !S.multiMode;
+  const sw = document.getElementById('multi-switch');
+  sw.classList.toggle('on', S.multiMode);
+  if (!S.multiMode && S.selectedFormats.size > 1) {
+    const first = [...S.selectedFormats][0];
+    S.selectedFormats.clear();
+    S.selectedFormats.add(first);
+    document.querySelectorAll('.fmt-btn.selected').forEach((b, i) => {
+      if (i > 0) b.classList.remove('selected');
+    });
+  }
+  updateGenInfo();
+});
+
+// ═══════════════════════════════════════════════════════════════════════
+//  Scenario Picker
+// ═══════════════════════════════════════════════════════════════════════
+function filterScenariosForFormats() {
+  const formats = [...S.selectedFormats];
+  const picker = document.getElementById('scenario-picker');
+  picker.innerHTML = '';
+
+  const applicable = formats.length === 0
+    ? S.scenarios
+    : S.scenarios.filter(sc => {
+        return formats.some(f => sc.applicable_formats.includes(f));
+      });
+
+  if (applicable.length === 0) {
+    picker.innerHTML = '<div style="color:var(--text-dim);font-size:12px;padding:10px;">Bu format için senaryo bulunamadı</div>';
+    return;
+  }
+
+  applicable.forEach((sc, i) => {
+    const card = document.createElement('div');
+    card.className = 'sc-card' + (S.selectedScenarios.has(sc.id) ? ' selected' : '');
+    card.dataset.cat = sc.category;
+    card.dataset.id = sc.id;
+    card.style.animationDelay = (i * 0.02) + 's';
+    card.innerHTML = `
+      <div style="display:flex;align-items:center;gap:6px;margin-bottom:2px;">
+        <span class="sc-id" data-cat="${sc.category}">${sc.id}</span>
+        <span class="sev-dot sev-${sc.severity}"></span>
+        <span class="sc-code">${sc.code}</span>
+      </div>
+      <div class="sc-name">${sc.name}</div>
+      <div class="sc-desc">${sc.description}</div>
+    `;
+    card.addEventListener('click', () => toggleScenario(sc.id, card));
+    picker.appendChild(card);
+  });
+  updatePills();
+}
+
+function toggleScenario(id, card) {
+  if (S.selectedScenarios.has(id)) {
+    S.selectedScenarios.delete(id);
+    card.classList.remove('selected');
+  } else {
+    S.selectedScenarios.add(id);
+    card.classList.add('selected');
+  }
+  updatePills();
+  updateGenInfo();
+}
+
+function updatePills() {
+  const container = document.getElementById('selected-pills');
+  container.innerHTML = '';
+  S.selectedScenarios.forEach(id => {
+    const sc = S.scenarios.find(s => s.id === id);
+    const pill = document.createElement('span');
+    pill.className = 'pill';
+    pill.innerHTML = `${id} <span class="pill-x" data-id="${id}">×</span>`;
+    pill.querySelector('.pill-x').addEventListener('click', () => {
+      S.selectedScenarios.delete(id);
+      const card = document.querySelector(`.sc-card[data-id="${id}"]`);
+      if (card) card.classList.remove('selected');
+      updatePills();
+      updateGenInfo();
+    });
+    container.appendChild(pill);
+  });
+}
+
+document.getElementById('sc-random').addEventListener('click', () => {
+  const cards = [...document.querySelectorAll('.sc-card')];
+  if (!cards.length) return;
+  S.selectedScenarios.clear();
+  cards.forEach(c => c.classList.remove('selected'));
+  const n = Math.floor(Math.random() * 3) + 1;
+  const pick = cards.sort(() => Math.random() - 0.5).slice(0, n);
+  pick.forEach(c => { S.selectedScenarios.add(c.dataset.id); c.classList.add('selected'); });
+  updatePills(); updateGenInfo();
+});
+document.getElementById('sc-all').addEventListener('click', () => {
+  document.querySelectorAll('.sc-card').forEach(c => {
+    S.selectedScenarios.add(c.dataset.id); c.classList.add('selected');
+  });
+  updatePills(); updateGenInfo();
+});
+document.getElementById('sc-clear').addEventListener('click', () => {
+  S.selectedScenarios.clear();
+  document.querySelectorAll('.sc-card.selected').forEach(c => c.classList.remove('selected'));
+  updatePills(); updateGenInfo();
+});
+
+// ═══════════════════════════════════════════════════════════════════════
+//  Size controls
+// ═══════════════════════════════════════════════════════════════════════
+document.getElementById('tab-records').addEventListener('click', () => {
+  S.sizeMode = 'records'; S.targetSize = null;
+  document.getElementById('tab-records').classList.add('active');
+  document.getElementById('tab-size').classList.remove('active');
+  document.getElementById('size-records').style.display = '';
+  document.getElementById('size-target').style.display = 'none';
+  updateGenInfo();
+});
+document.getElementById('tab-size').addEventListener('click', () => {
+  S.sizeMode = 'target';
+  document.getElementById('tab-size').classList.add('active');
+  document.getElementById('tab-records').classList.remove('active');
+  document.getElementById('size-records').style.display = 'none';
+  document.getElementById('size-target').style.display = '';
+  updateGenInfo();
+});
+
+document.querySelectorAll('#record-presets .preset-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('#record-presets .preset-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    S.recordCount = parseInt(btn.dataset.val);
+    document.getElementById('record-input').value = '';
+    updateGenInfo();
+  });
+});
+document.getElementById('record-input').addEventListener('input', e => {
+  if (e.target.value) {
+    S.recordCount = parseInt(e.target.value) || 25;
+    document.querySelectorAll('#record-presets .preset-btn').forEach(b => b.classList.remove('active'));
+    updateGenInfo();
+  }
+});
+
+document.querySelectorAll('#size-target .preset-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('#size-target .preset-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    S.targetSize = btn.dataset.sz;
+    updateGenInfo();
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════════════
+//  Auto-name toggle
+// ═══════════════════════════════════════════════════════════════════════
+document.getElementById('auto-name-switch').addEventListener('click', () => {
+  S.autoName = !S.autoName;
+  document.getElementById('auto-name-switch').classList.toggle('on', S.autoName);
+  document.getElementById('output-name').disabled = S.autoName;
+  if (S.autoName) document.getElementById('output-name').value = '';
+});
+
+// ═══════════════════════════════════════════════════════════════════════
+//  Seed
+// ═══════════════════════════════════════════════════════════════════════
+document.getElementById('rand-seed-btn').addEventListener('click', () => {
+  document.getElementById('seed-input').value = Math.floor(Math.random() * 99999);
+});
+
+// ═══════════════════════════════════════════════════════════════════════
+//  Gen info + button
+// ═══════════════════════════════════════════════════════════════════════
+function updateGenInfo() {
+  const fmts = [...S.selectedFormats];
+  const scCount = S.selectedScenarios.size;
+  let sizeInfo = S.sizeMode === 'records'
+    ? `<span>${S.recordCount}</span> kayıt`
+    : S.targetSize ? `<span>${S.targetSize.toUpperCase()}</span> hedef boyut` : 'boyut seçin';
+
+  if (fmts.length === 0) {
+    document.getElementById('gen-info').innerHTML = 'Format seçin ve senaryoları belirleyin';
+  } else {
+    document.getElementById('gen-info').innerHTML =
+      `<span>${fmts.join(', ').toUpperCase()}</span> · ${sizeInfo} · <span>${scCount}</span> senaryo`;
+  }
+}
+
+function updateGenButton() {
+  const ready = S.selectedFormats.size > 0 &&
+    (S.sizeMode === 'records' || (S.sizeMode === 'target' && S.targetSize));
+  const btn = document.getElementById('btn-generate');
+  btn.disabled = !ready;
+  btn.classList.toggle('ready', ready);
+}
+
+document.getElementById('btn-generate').addEventListener('click', doGenerate);
+
+async function doGenerate() {
+  const fmts = [...S.selectedFormats];
+  if (!fmts.length) return toast('Format seçilmedi', 'warn');
+
+  const seedVal = document.getElementById('seed-input').value;
+  const nameVal = S.autoName
+    ? `sdg_${fmts[0]}_${Date.now().toString(36)}`
+    : (document.getElementById('output-name').value || `sdg_${fmts[0]}`);
+
+  const body = {
+    scenarios: [...S.selectedScenarios],
+    seed: seedVal ? parseInt(seedVal) : null,
+    record_count: S.sizeMode === 'records' ? S.recordCount : null,
+    target_size: S.sizeMode === 'target' ? S.targetSize : null,
+    output_name: nameVal,
+  };
+
+  try {
+    let resp;
+    if (fmts.length === 1) {
+      body.format = fmts[0];
+      resp = await api('/api/generate', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body) });
+    } else {
+      body.formats = fmts;
+      resp = await api('/api/generate/batch', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body) });
+    }
+    S.currentJob = resp.job_id;
+    showProgress();
+  } catch (e) {
+    toast('Üretim başlatılamadı: ' + e.message, 'error');
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+//  Progress Overlay
+// ═══════════════════════════════════════════════════════════════════════
+function showProgress() {
+  document.getElementById('progress-overlay').classList.add('visible');
+  document.getElementById('prog-actions').style.display = 'none';
+  document.getElementById('prog-title').textContent = '⚡ Üretim Devam Ediyor';
+  document.getElementById('prog-spinner').style.animation = 'spin 1.5s linear infinite';
+  document.getElementById('prog-bar').style.width = '0%';
+  document.getElementById('prog-bar').style.background = 'linear-gradient(90deg, var(--accent-blue) 0%, var(--accent-cyan) 50%, var(--accent-blue) 100%)';
+  document.getElementById('prog-bar').style.backgroundSize = '200% 100%';
+  document.getElementById('prog-bar').style.animation = 'shimmer 1.8s linear infinite';
+  document.getElementById('prog-pct').textContent = '0%';
+  document.getElementById('prog-log').innerHTML = '';
+  logLine('Üretim başlatılıyor...', 'info');
+}
+
+function updateProgress(pct, step, msg) {
+  document.getElementById('prog-bar').style.width = pct + '%';
+  document.getElementById('prog-pct').textContent = pct + '%';
+  if (step) document.getElementById('prog-file').textContent = step;
+  if (msg) logLine(msg, msg.includes('✓') ? 'ok' : '');
+}
+
+function completeProgress(files) {
+  document.getElementById('prog-bar').style.width = '100%';
+  document.getElementById('prog-bar').style.background = 'var(--accent-green)';
+  document.getElementById('prog-bar').style.animation = 'none';
+  document.getElementById('prog-pct').textContent = '100%';
+  document.getElementById('prog-title').textContent = '✓ Tamamlandı!';
+  document.getElementById('prog-file').textContent = `${files ? files.length : 1} dosya oluşturuldu`;
+  document.getElementById('prog-spinner').style.animation = 'none';
+  document.getElementById('prog-spinner').textContent = '✓';
+  document.getElementById('prog-spinner').style.color = 'var(--accent-green)';
+  logLine(`✓ ${files ? files.length : 1} dosya başarıyla üretildi`, 'ok');
+  document.getElementById('prog-actions').style.display = 'flex';
+  toast('Dosyalar başarıyla üretildi!', 'success');
+}
+
+function errorProgress(msg) {
+  document.getElementById('prog-bar').style.background = 'var(--accent-red)';
+  document.getElementById('prog-bar').style.animation = 'none';
+  document.getElementById('prog-title').textContent = '✗ Hata Oluştu';
+  document.getElementById('prog-spinner').style.animation = 'none';
+  document.getElementById('prog-spinner').textContent = '✗';
+  document.getElementById('prog-spinner').style.color = 'var(--accent-red)';
+  logLine('HATA: ' + msg, '');
+  document.getElementById('prog-actions').style.display = 'flex';
+  toast('Üretim hatası: ' + msg, 'error');
+}
+
+function logLine(msg, cls) {
+  const log = document.getElementById('prog-log');
+  const line = document.createElement('div');
+  if (cls) line.className = 'log-' + cls;
+  line.textContent = msg;
+  log.appendChild(line);
+  log.scrollTop = log.scrollHeight;
+}
+
+document.getElementById('prog-view-files').addEventListener('click', () => {
+  document.getElementById('progress-overlay').classList.remove('visible');
+  navigateTo('files');
+});
+document.getElementById('prog-new').addEventListener('click', () => {
+  document.getElementById('progress-overlay').classList.remove('visible');
+  S.currentJob = null;
+});
+
+// ═══════════════════════════════════════════════════════════════════════
+//  Files Panel
+// ═══════════════════════════════════════════════════════════════════════
+async function loadFiles() {
+  try {
+    const data = await api('/api/output/tree');
+    S.allFiles = data.files;
+    populateFormatFilter(data.files);
+    renderFileList(data.files);
+    updateFileStats(data.files);
+  } catch(e) {
+    document.getElementById('file-list').innerHTML =
+      `<div class="empty-state"><div class="empty-icon">⚠</div><p>${e.message}</p></div>`;
+  }
+}
+
+function populateFormatFilter(files) {
+  const exts = [...new Set(files.map(f => f.format))].sort();
+  const sel = document.getElementById('file-fmt-filter');
+  const cur = sel.value;
+  sel.innerHTML = '<option value="">Tüm Formatlar</option>';
+  exts.forEach(ext => {
+    const o = document.createElement('option');
+    o.value = ext; o.textContent = '.' + ext;
+    if (ext === cur) o.selected = true;
+    sel.appendChild(o);
+  });
+}
+
+function updateFileStats(files) {
+  const withTruth = files.filter(f => f.has_truth).length;
+  const totalSize = files.reduce((a, f) => a + f.size_bytes, 0);
+  document.getElementById('st-total').textContent = files.length;
+  document.getElementById('st-truth').textContent = `${withTruth}/${files.length}`;
+  document.getElementById('st-size').textContent = formatBytes(totalSize);
+}
+
+function getFilteredFiles() {
+  const search = document.getElementById('file-search').value.toLowerCase();
+  const fmt = document.getElementById('file-fmt-filter').value;
+  const cat = document.getElementById('file-cat-filter').value;
+  const sort = document.getElementById('file-sort').value;
+
+  let files = [...S.allFiles];
+  if (search) files = files.filter(f => f.name.toLowerCase().includes(search));
+  if (fmt) files = files.filter(f => f.format === fmt);
+  if (cat) files = files.filter(f => f.category === cat);
+
+  if (sort === 'date') files.sort((a, b) => b.modified.localeCompare(a.modified));
+  else if (sort === 'size') files.sort((a, b) => b.size_bytes - a.size_bytes);
+  else if (sort === 'name') files.sort((a, b) => a.name.localeCompare(b.name));
+
+  return files;
+}
+
+function renderFileList(files) {
+  const list = document.getElementById('file-list');
+  if (!files.length) {
+    list.innerHTML = `<div class="empty-state"><div class="empty-icon">📁</div><p>Henüz dosya üretilmedi.<br>Üret panelinden başlayın.</p></div>`;
+    return;
+  }
+  list.innerHTML = '';
+  files.forEach((f, i) => {
+    const cat = fmtCat(f.format);
+    const row = document.createElement('div');
+    row.className = 'file-row';
+    row.style.animationDelay = (i * 0.03) + 's';
+    const date = new Date(f.modified).toLocaleDateString('tr-TR', {day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+    row.innerHTML = `
+      <div class="fmt-badge ${cat}">.${f.format.toUpperCase()}</div>
+      <div class="file-info">
+        <div class="file-name">${f.name}</div>
+        <div class="file-meta">
+          <span>${f.size_human}</span>
+          <span>${f.category}</span>
+          <span>${date}</span>
+        </div>
+      </div>
+      <div class="truth-indicator" title="${f.has_truth ? 'Ground truth mevcut' : 'Ground truth eksik'}">
+        ${f.has_truth ? '<span class="truth-ok">✓</span>' : '<span class="truth-missing">✗</span>'}
+      </div>
+      <div class="file-actions">
+        <button class="icon-btn" title="Önizle" data-action="preview" data-path="${f.path}" data-truth="${f.truth_path||''}">👁</button>
+        ${f.has_truth ? `<button class="icon-btn" title="Ground Truth" data-action="truth" data-path="${f.truth_path}">📋</button>` : ''}
+        <button class="icon-btn danger" title="Sil" data-action="delete" data-path="${f.path}" data-name="${f.name}">🗑</button>
+      </div>
+    `;
+    row.querySelector('[data-action="preview"]').addEventListener('click', e => {
+      e.stopPropagation();
+      openPreview(f.path, f.truth_path, f.name);
+    });
+    const truthBtn = row.querySelector('[data-action="truth"]');
+    if (truthBtn) truthBtn.addEventListener('click', e => {
+      e.stopPropagation();
+      openPreview(f.path, f.truth_path, f.name, 'truth');
+    });
+    row.querySelector('[data-action="delete"]').addEventListener('click', e => {
+      e.stopPropagation();
+      confirmDelete(f.path, f.name, row);
+    });
+    list.appendChild(row);
+  });
+}
+
+['file-search','file-fmt-filter','file-cat-filter','file-sort'].forEach(id => {
+  document.getElementById(id).addEventListener('input', () => renderFileList(getFilteredFiles()));
+  document.getElementById(id).addEventListener('change', () => renderFileList(getFilteredFiles()));
+});
+document.getElementById('refresh-files-btn').addEventListener('click', loadFiles);
+
+async function confirmDelete(path, name, row) {
+  if (!confirm(`"${name}" dosyasını ve ground truth'unu sil?`)) return;
+  try {
+    await api('/api/output/file/' + path, { method: 'DELETE' });
+    row.style.opacity = '0'; row.style.transition = 'opacity 0.3s';
+    setTimeout(() => { row.remove(); updateFileStats(getFilteredFiles()); }, 300);
+    S.allFiles = S.allFiles.filter(f => f.path !== path);
+    toast(`${name} silindi`, 'success');
+  } catch(e) {
+    toast('Silinemedi: ' + e.message, 'error');
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+//  Preview Panel
+// ═══════════════════════════════════════════════════════════════════════
+async function openPreview(path, truthPath, name, initialTab) {
+  S.currentPreviewPath = path;
+  S.currentPreviewTruthPath = truthPath;
+  S.previewData = { content: null, truth: null };
+  document.getElementById('preview-filename').textContent = name;
+  document.getElementById('preview-panel').classList.add('open');
+  switchPreviewTab(initialTab || 'content');
+}
+
+document.getElementById('preview-close').addEventListener('click', () => {
+  document.getElementById('preview-panel').classList.remove('open');
+});
+
+document.querySelectorAll('.preview-tab').forEach(tab => {
+  tab.addEventListener('click', () => switchPreviewTab(tab.dataset.ptab));
+});
+
+async function switchPreviewTab(tab) {
+  S.previewTab = tab;
+  document.querySelectorAll('.preview-tab').forEach(t => t.classList.toggle('active', t.dataset.ptab === tab));
+  const body = document.getElementById('preview-body');
+
+  if (tab === 'content') {
+    if (!S.previewData.content) {
+      body.innerHTML = '<div class="loading">İçerik yükleniyor...</div>';
+      try {
+        S.previewData.content = await api('/api/output/file/' + S.currentPreviewPath);
+      } catch(e) {
+        body.innerHTML = `<div class="empty-state"><p>Önizleme yüklenemedi: ${e.message}</p></div>`;
+        return;
+      }
+    }
+    renderFileContent(body, S.previewData.content);
+  } else if (tab === 'truth') {
+    if (!S.currentPreviewTruthPath) {
+      body.innerHTML = '<div class="empty-state"><div class="empty-icon">✗</div><p>Bu dosya için ground truth bulunamadı.</p></div>';
+      return;
+    }
+    if (!S.previewData.truth) {
+      body.innerHTML = '<div class="loading">Ground truth yükleniyor...</div>';
+      try {
+        S.previewData.truth = await api('/api/output/truth/' + S.currentPreviewTruthPath);
+      } catch(e) {
+        body.innerHTML = `<div class="empty-state"><p>${e.message}</p></div>`;
+        return;
+      }
+    }
+    renderTruthViewer(body, S.previewData.truth);
+  } else if (tab === 'raw') {
+    if (!S.currentPreviewTruthPath) {
+      body.innerHTML = '<div class="empty-state"><p>Ground truth dosyası yok.</p></div>';
+      return;
+    }
+    if (!S.previewData.truth) {
+      body.innerHTML = '<div class="loading">Yükleniyor...</div>';
+      try {
+        S.previewData.truth = await api('/api/output/truth/' + S.currentPreviewTruthPath);
+      } catch(e) {
+        body.innerHTML = `<div class="empty-state"><p>${e.message}</p></div>`;
+        return;
+      }
+    }
+    body.innerHTML = `<div class="code-view">${escHtml(JSON.stringify(S.previewData.truth, null, 2))}</div>`;
+  }
+}
+
+function renderFileContent(body, data) {
+  const ext = (S.currentPreviewPath || '').split('.').pop().toLowerCase();
+  const binaryExts = ['docx','xlsx','pdf','ppt','pptx','png','jpeg','jpg','zip','rar','tar','epub','msg','pub','dwg','xls','parquet','odb'];
+
+  if (data.type === 'binary' || binaryExts.includes(ext)) {
+    if (['png','jpeg','jpg'].includes(ext)) {
+      body.innerHTML = `<img src="data:image/${ext === 'jpg' ? 'jpeg' : ext};base64,${data.content}" style="max-width:100%;border-radius:6px;" alt="Preview">`;
+    } else {
+      body.innerHTML = `
+        <div class="empty-state">
+          <div class="empty-icon">📄</div>
+          <p>${ext.toUpperCase()} dosyası doğrudan önizlenemiyor.</p>
+          <br>
+          <a href="/api/output/file/${S.currentPreviewPath}" target="_blank" download>
+            <button class="btn-primary" style="margin-top:10px;">⬇ İndir</button>
+          </a>
+        </div>`;
+    }
+  } else {
+    const lines = (data.content || '').split('\n');
+    const numbered = lines.map((l, i) =>
+      `<span style="color:var(--text-dim);user-select:none;margin-right:12px;min-width:30px;display:inline-block;text-align:right;">${i+1}</span>${escHtml(l)}`
+    ).join('\n');
+    body.innerHTML = `<div class="code-view">${numbered}</div>`;
+  }
+}
+
+function renderTruthViewer(body, truth) {
+  const vals = truth.sensitive_values || [];
+  const meta = truth.metadata || {};
+
+  let html = `
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:16px;">
+      <div class="card" style="padding:12px;">
+        <div style="font-size:10px;color:var(--text-secondary);margin-bottom:4px;">TOPLAM KAYIT</div>
+        <div style="font-family:var(--font-display);font-size:18px;color:var(--accent-cyan);">${vals.length}</div>
+      </div>
+      <div class="card" style="padding:12px;">
+        <div style="font-size:10px;color:var(--text-secondary);margin-bottom:4px;">FORMAT</div>
+        <div style="font-family:var(--font-display);font-size:18px;color:var(--text-primary);">${(meta.file_format||'?').toUpperCase()}</div>
+      </div>
+      <div class="card" style="padding:12px;">
+        <div style="font-size:10px;color:var(--text-secondary);margin-bottom:4px;">VERİ TİPLERİ</div>
+        <div style="font-size:12px;color:var(--text-secondary);">${(meta.data_types_present||[]).join(', ')||'—'}</div>
+      </div>
+    </div>`;
+
+  if (vals.length === 0) {
+    html += `<div class="empty-state"><p>Bu dosyada hassas değer kaydedilmemiş.</p></div>`;
+  } else {
+    html += `<table class="truth-table">
+      <thead><tr><th>#</th><th>Alan</th><th>Tip</th><th>Temiz Değer</th><th>Konum</th><th>Kurtarma</th></tr></thead><tbody>`;
+    vals.slice(0, 200).forEach(v => {
+      html += `<tr>
+        <td style="color:var(--text-dim);font-family:var(--font-code)">${v.record_id}</td>
+        <td>${v.field_name}</td>
+        <td><span class="pill" style="font-size:10px;">${v.data_type}</span></td>
+        <td><span class="clean-val">${escHtml(String(v.clean_value))}</span></td>
+        <td style="color:var(--text-secondary);font-size:11px;">${escHtml(v.location_hint||'')}</td>
+        <td class="recovery">${escHtml(v.recovery_instruction||'')}</td>
+      </tr>`;
+    });
+    if (vals.length > 200) {
+      html += `<tr><td colspan="6" style="color:var(--text-dim);text-align:center;padding:8px;">... ve ${vals.length - 200} kayıt daha</td></tr>`;
+    }
+    html += '</tbody></table>';
+  }
+  body.innerHTML = html;
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+//  Scenarios Panel
+// ═══════════════════════════════════════════════════════════════════════
+function renderScenarioDetails() {
+  const grid = document.getElementById('sc-detail-grid');
+  if (!S.scenarios.length) { grid.innerHTML = '<div class="loading">Yükleniyor...</div>'; return; }
+
+  const filtered = S.scenarioCatFilter
+    ? S.scenarios.filter(s => s.category === S.scenarioCatFilter)
+    : S.scenarios;
+
+  grid.innerHTML = '';
+  filtered.forEach((sc, i) => {
+    const card = document.createElement('div');
+    card.className = 'sc-detail-card';
+    card.dataset.cat = sc.category;
+    card.style.animationDelay = (i * 0.04) + 's';
+    const sevBadge = `badge-sev-${sc.severity === 'high' ? 'high' : sc.severity === 'medium' ? 'med' : 'low'}`;
+    const fmtTags = sc.applicable_formats.slice(0, 8).map(f => `<span class="fmt-tag">${f}</span>`).join('');
+    const moreFormats = sc.applicable_formats.length > 8 ? `<span class="fmt-tag">+${sc.applicable_formats.length-8}</span>` : '';
+    card.innerHTML = `
+      <div class="sc-detail-top">
+        <span class="sc-id-badge sc-id" data-cat="${sc.category}" style="font-size:15px;">${sc.id}</span>
+        <div class="sc-detail-badges">
+          <span class="badge ${sevBadge}">${sc.severity}</span>
+          <span class="badge badge-impact" style="font-size:9px;">${sc.ground_truth_impact}</span>
+        </div>
+      </div>
+      <div class="sc-detail-code">${sc.code}</div>
+      <div class="sc-detail-name">${sc.name}</div>
+      <div class="sc-detail-desc">${sc.description}</div>
+      <div class="sc-fmt-tags">${fmtTags}${moreFormats}</div>
+      <button class="sc-use-btn" data-id="${sc.id}">Bu senaryo ile üret →</button>
+    `;
+    card.querySelector('.sc-use-btn').addEventListener('click', e => {
+      e.stopPropagation();
+      S.selectedScenarios.clear();
+      S.selectedScenarios.add(sc.id);
+      navigateTo('generate');
+      setTimeout(() => {
+        filterScenariosForFormats();
+        const pickerCard = document.querySelector(`.sc-card[data-id="${sc.id}"]`);
+        if (pickerCard) { pickerCard.classList.add('selected'); }
+        updatePills(); updateGenInfo();
+      }, 100);
+    });
+    grid.appendChild(card);
+  });
+}
+
+document.querySelectorAll('.cat-tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.cat-tab').forEach(t => t.classList.remove('active'));
+    tab.classList.add('active');
+    S.scenarioCatFilter = tab.dataset.cat;
+    renderScenarioDetails();
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════════════
+//  Stats Panel
+// ═══════════════════════════════════════════════════════════════════════
+async function loadStats() {
+  try {
+    const data = await api('/api/stats');
+    animateCounter('sv-files', data.total_files);
+    animateCounter('sv-truth', data.files_with_truth);
+    document.getElementById('sv-truth-sub').textContent = `/ ${data.total_files} dosyadan`;
+    document.getElementById('sv-size').textContent = data.total_size_human;
+    animateCounter('sv-pii', data.total_sensitive_values);
+    renderFormatChart(data.by_format);
+    renderCategoryChart(data.by_category, data.total_files);
+  } catch(e) {
+    toast('İstatistikler yüklenemedi: ' + e.message, 'error');
+  }
+}
+
+function animateCounter(id, target) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  let start = 0;
+  const dur = 1200;
+  const step = t => {
+    start += t;
+    const pct = Math.min(start / dur, 1);
+    const val = Math.floor(easeOut(pct) * target);
+    el.textContent = val.toLocaleString('tr-TR');
+    if (pct < 1) requestAnimationFrame(step);
+    else el.textContent = target.toLocaleString('tr-TR');
+  };
+  requestAnimationFrame(step);
+}
+
+function easeOut(t) { return 1 - Math.pow(1 - t, 3); }
+
+function renderFormatChart(byFormat) {
+  const chart = document.getElementById('format-chart');
+  if (!byFormat || !Object.keys(byFormat).length) {
+    chart.innerHTML = '<div style="color:var(--text-dim);font-size:12px;padding:10px;">Veri yok</div>';
+    return;
+  }
+  const max = Math.max(...Object.values(byFormat));
+  const sorted = Object.entries(byFormat).sort((a, b) => b[1] - a[1]);
+  chart.innerHTML = sorted.map(([ext, cnt], i) => {
+    const pct = max ? (cnt / max * 100) : 0;
+    const color = BAR_COLORS[i % BAR_COLORS.length];
+    return `<div class="bar-row">
+      <div class="bar-label">.${ext}</div>
+      <div class="bar-track"><div class="bar-fill" style="width:${pct}%;background:${color};"></div></div>
+      <div class="bar-count">${cnt}</div>
+    </div>`;
+  }).join('');
+}
+
+function renderCategoryChart(byCat, total) {
+  const chart = document.getElementById('category-chart');
+  if (!byCat || !Object.keys(byCat).length) {
+    chart.innerHTML = '<div style="color:var(--text-dim);font-size:12px;padding:10px;">Veri yok</div>';
+    return;
+  }
+  const catColors = { positive: 'var(--accent-cyan)', negative: 'var(--accent-amber)', edge_case: 'var(--accent-purple)' };
+  const catLabels = { positive: 'Pozitif', negative: 'Negatif', edge_case: 'Edge Case' };
+  chart.innerHTML = Object.entries(byCat).map(([cat, cnt]) => {
+    const pct = total ? (cnt / total * 100) : 0;
+    const color = catColors[cat] || 'var(--accent-blue)';
+    return `<div class="cat-bar-row">
+      <div class="cat-bar-label"><span>${catLabels[cat]||cat}</span><span>${cnt} dosya</span></div>
+      <div class="cat-bar-track"><div class="cat-bar-fill" style="width:${pct.toFixed(1)}%;background:${color};"></div></div>
+    </div>`;
+  }).join('');
+}
+
+document.getElementById('refresh-stats-btn').addEventListener('click', loadStats);
+
+// ═══════════════════════════════════════════════════════════════════════
+//  History Panel
+// ═══════════════════════════════════════════════════════════════════════
+async function loadHistory() {
+  const list = document.getElementById('history-list');
+  try {
+    const data = await api('/api/manifests');
+    const manifests = data.manifests;
+    if (!manifests.length) {
+      list.innerHTML = `<div class="empty-state"><div class="empty-icon">◷</div><p>Henüz üretim geçmişi yok.</p></div>`;
+      return;
+    }
+    list.innerHTML = '';
+    manifests.forEach((m, i) => {
+      const s = m.summary;
+      const date = new Date(m.modified);
+      const dateStr = date.toLocaleDateString('tr-TR', {day:'2-digit',month:'short'});
+      const timeStr = date.toLocaleTimeString('tr-TR', {hour:'2-digit',minute:'2-digit'});
+      const totalFiles = s.total_files || 0;
+      const totalSv = s.ground_truth_summary?.total_sensitive_values_recorded || 0;
+      const item = document.createElement('div');
+      item.className = 'history-item';
+      item.style.animationDelay = (i * 0.05) + 's';
+      item.innerHTML = `
+        <div class="hist-time">
+          <div class="hist-date">${dateStr}</div>
+          <div>${timeStr}</div>
+        </div>
+        <div class="hist-info">
+          <div class="hist-title">${m.filename}</div>
+          <div style="font-size:11px;color:var(--text-secondary);margin-top:4px;">${totalFiles} dosya · ${totalSv.toLocaleString('tr-TR')} hassas değer</div>
+        </div>
+        <span class="hist-status ok">Tamamlandı</span>
+        <div class="hist-actions">
+          <button class="btn-sm" data-manifest='${JSON.stringify(s)}'>Detay</button>
+        </div>
+      `;
+      item.querySelector('.btn-sm').addEventListener('click', () => {
+        document.getElementById('manifest-content').textContent = JSON.stringify(s, null, 2);
+        document.getElementById('manifest-modal').classList.add('open');
+      });
+      list.appendChild(item);
+    });
+  } catch(e) {
+    list.innerHTML = `<div class="empty-state"><p>Geçmiş yüklenemedi: ${e.message}</p></div>`;
+  }
+}
+
+document.getElementById('refresh-history-btn').addEventListener('click', loadHistory);
+document.getElementById('manifest-modal-close').addEventListener('click', () => {
+  document.getElementById('manifest-modal').classList.remove('open');
+});
+document.getElementById('manifest-modal').addEventListener('click', e => {
+  if (e.target === e.currentTarget) e.currentTarget.classList.remove('open');
+});
+
+// ═══════════════════════════════════════════════════════════════════════
+//  Toasts
+// ═══════════════════════════════════════════════════════════════════════
+function toast(msg, type = 'info') {
+  const icons = { success:'✓', error:'✗', warn:'⚠', info:'ℹ' };
+  const container = document.getElementById('toasts');
+  const el = document.createElement('div');
+  el.className = `toast toast-${type}`;
+  el.innerHTML = `<span class="toast-icon">${icons[type]||'ℹ'}</span><span class="toast-text">${escHtml(msg)}</span>`;
+  container.appendChild(el);
+  setTimeout(() => {
+    el.classList.add('dismissing');
+    setTimeout(() => el.remove(), 300);
+  }, 4000);
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+//  Utilities
+// ═══════════════════════════════════════════════════════════════════════
+function escHtml(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function formatBytes(b) {
+  if (b < 1024) return b + ' B';
+  if (b < 1024*1024) return (b/1024).toFixed(1) + ' KB';
+  if (b < 1024*1024*1024) return (b/1024/1024).toFixed(1) + ' MB';
+  return (b/1024/1024/1024).toFixed(2) + ' GB';
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+//  Keyboard Shortcuts
+// ═══════════════════════════════════════════════════════════════════════
+document.addEventListener('keydown', e => {
+  if (e.ctrlKey && e.key === 'g') { e.preventDefault(); navigateTo('generate'); }
+  if (e.ctrlKey && e.key === 'f') { e.preventDefault(); navigateTo('files'); }
+  if (e.ctrlKey && e.key === 's') { e.preventDefault(); navigateTo('scenarios'); }
+  if (e.key === 'Escape') {
+    document.getElementById('preview-panel').classList.remove('open');
+    document.getElementById('manifest-modal').classList.remove('open');
+    if (!document.getElementById('progress-overlay').classList.contains('visible')) return;
+    // Only close progress if done/error
+    const title = document.getElementById('prog-title').textContent;
+    if (title.includes('✓') || title.includes('✗')) {
+      document.getElementById('progress-overlay').classList.remove('visible');
+    }
+  }
+});
+
+// ═══════════════════════════════════════════════════════════════════════
+//  Init
+// ═══════════════════════════════════════════════════════════════════════
+loadInitialData();
+</script>
+</body>
+</html>

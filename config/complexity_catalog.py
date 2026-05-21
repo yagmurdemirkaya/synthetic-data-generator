@@ -1,10 +1,25 @@
 from dataclasses import dataclass
 from typing import List
 
-_ALL_FORMATS = ["txt", "csv", "log", "json", "xml", "yaml", "docx", "xlsx", "pdf", "py", "js", "sql", "env", "ini"]
-_TEXT_FORMATS = ["txt", "csv", "log", "json", "xml", "yaml", "py", "js", "sql", "env"]
-_STRUCTURAL_FORMATS = ["csv", "json", "xml", "yaml", "xlsx"]
-_ENCODING_FORMATS = ["txt", "csv", "log", "json", "xml", "yaml", "py", "js", "sql", "env"]
+_ALL_FORMATS = [
+    "txt", "csv", "log", "json", "xml", "yaml", "docx", "xlsx", "pdf",
+    "py", "js", "sql", "env", "ini",
+    "png", "jpeg", "java", "html", "css", "md",
+    "parquet", "xls", "ppt", "pptx", "msg", "pub",
+    "zip", "rar", "tar", "eml", "dwg", "dxf", "epub", "odb",
+]
+_TEXT_FORMATS = [
+    "txt", "csv", "log", "json", "xml", "yaml", "py", "js", "sql", "env",
+    "java", "html", "md", "css",
+]
+_STRUCTURAL_FORMATS = [
+    "csv", "json", "xml", "yaml", "xlsx",
+    "parquet", "xls", "odb",
+]
+_ENCODING_FORMATS = [
+    "txt", "csv", "log", "json", "xml", "yaml", "py", "js", "sql", "env",
+    "java", "html", "md", "eml", "dxf",
+]
 
 COMPLEXITY_CATALOG = {
     "A01": {
@@ -19,7 +34,7 @@ COMPLEXITY_CATALOG = {
         "id": "A02", "code": "noise_injection", "category": "text",
         "name": "Gürültü Enjeksiyonu",
         "description": "Rakamlar arasına rastgele gürültü karakterleri eklenir",
-        "applicable_formats": _TEXT_FORMATS + ["docx", "xlsx"],
+        "applicable_formats": _TEXT_FORMATS + ["docx", "xlsx", "parquet", "xls", "msg", "eml", "dxf", "odb"],
         "severity": "medium",
         "ground_truth_impact": "value_reconstructed",
     },
@@ -43,7 +58,7 @@ COMPLEXITY_CATALOG = {
         "id": "A05", "code": "unicode_lookalike", "category": "text",
         "name": "Unicode Benzer Karakter",
         "description": "ASCII rakamlar görsel benzer unicode karakterlerle değiştirilir",
-        "applicable_formats": _TEXT_FORMATS + ["docx", "xlsx"],
+        "applicable_formats": _TEXT_FORMATS + ["docx", "xlsx", "parquet", "xls", "odb"],
         "severity": "high",
         "ground_truth_impact": "value_normalized",
     },
@@ -59,7 +74,9 @@ COMPLEXITY_CATALOG = {
         "id": "A07", "code": "comment_embedding", "category": "text",
         "name": "Yorum İçine Gömme",
         "description": "Hassas veri yorum satırlarına gömülür",
-        "applicable_formats": _TEXT_FORMATS + ["docx", "pdf"],
+        "applicable_formats": _TEXT_FORMATS + [
+            "docx", "pdf", "msg", "eml", "dxf", "epub", "pptx", "ppt", "pub",
+        ],
         "severity": "medium",
         "ground_truth_impact": "value_unchanged",
     },
@@ -67,7 +84,9 @@ COMPLEXITY_CATALOG = {
         "id": "A08", "code": "partial_masking", "category": "text",
         "name": "Kısmi Maskeleme",
         "description": "Değerin bir kısmı yıldız karakteriyle maskelenir",
-        "applicable_formats": _TEXT_FORMATS + ["docx", "pdf"],
+        "applicable_formats": _TEXT_FORMATS + [
+            "docx", "pdf", "png", "jpeg", "pptx", "ppt", "pub", "epub",
+        ],
         "severity": "high",
         "ground_truth_impact": "value_demasked",
     },
@@ -75,7 +94,10 @@ COMPLEXITY_CATALOG = {
         "id": "A09", "code": "label_mismatch", "category": "text",
         "name": "Etiket Uyuşmazlığı",
         "description": "Alan etiketi içerikle eşleşmez",
-        "applicable_formats": _TEXT_FORMATS + ["docx", "xlsx", "pdf"],
+        "applicable_formats": _TEXT_FORMATS + [
+            "docx", "xlsx", "pdf", "parquet", "xls", "pptx", "ppt", "msg", "pub",
+            "eml", "dwg", "dxf", "epub", "odb",
+        ],
         "severity": "medium",
         "ground_truth_impact": "value_unchanged",
     },
@@ -83,7 +105,9 @@ COMPLEXITY_CATALOG = {
         "id": "A10", "code": "language_mix", "category": "text",
         "name": "Dil Karışımı",
         "description": "Türkçe ve İngilizce etiketler aynı dosyada karışık kullanılır",
-        "applicable_formats": _TEXT_FORMATS + ["docx", "xlsx", "pdf"],
+        "applicable_formats": _TEXT_FORMATS + [
+            "docx", "xlsx", "pdf", "xls", "pptx", "ppt", "msg", "pub", "eml", "epub",
+        ],
         "severity": "low",
         "ground_truth_impact": "value_unchanged",
     },
@@ -91,7 +115,7 @@ COMPLEXITY_CATALOG = {
         "id": "B01", "code": "deep_nesting", "category": "structural",
         "name": "Derin Yuvalama",
         "description": "Hassas veri 8+ seviyeli iç içe yapıya gömülür",
-        "applicable_formats": _STRUCTURAL_FORMATS,
+        "applicable_formats": _STRUCTURAL_FORMATS + ["odb"],
         "severity": "medium",
         "ground_truth_impact": "value_unchanged",
     },
@@ -99,7 +123,7 @@ COMPLEXITY_CATALOG = {
         "id": "B02", "code": "key_obfuscation", "category": "structural",
         "name": "Anahtar Gizleme",
         "description": "JSON/YAML anahtarları anlamsız veya yanıltıcı isimler kullanır",
-        "applicable_formats": _STRUCTURAL_FORMATS,
+        "applicable_formats": _STRUCTURAL_FORMATS + ["odb"],
         "severity": "high",
         "ground_truth_impact": "value_unchanged",
     },
@@ -115,7 +139,7 @@ COMPLEXITY_CATALOG = {
         "id": "B04", "code": "multiformat_embed", "category": "structural",
         "name": "Çoklu Format Gömme",
         "description": "Bir format içinde başka bir format gömülüdür",
-        "applicable_formats": _STRUCTURAL_FORMATS,
+        "applicable_formats": _STRUCTURAL_FORMATS + ["java", "html", "zip", "rar", "tar"],
         "severity": "high",
         "ground_truth_impact": "value_decoded",
     },
@@ -123,7 +147,7 @@ COMPLEXITY_CATALOG = {
         "id": "B05", "code": "repeated_headers", "category": "structural",
         "name": "Tekrarlı Başlık",
         "description": "CSV/Excel'de veri satırları arasına birden fazla başlık satırı tekrar eder",
-        "applicable_formats": _STRUCTURAL_FORMATS,
+        "applicable_formats": _STRUCTURAL_FORMATS + ["xls"],
         "severity": "low",
         "ground_truth_impact": "value_unchanged",
     },
@@ -131,7 +155,7 @@ COMPLEXITY_CATALOG = {
         "id": "B06", "code": "column_shuffle", "category": "structural",
         "name": "Sütun Karıştırma",
         "description": "Sütunlar beklenmedik sırada veya sütun isimleri eksiktir",
-        "applicable_formats": _STRUCTURAL_FORMATS,
+        "applicable_formats": _STRUCTURAL_FORMATS + ["parquet", "xls", "odb"],
         "severity": "medium",
         "ground_truth_impact": "value_unchanged",
     },
@@ -139,7 +163,7 @@ COMPLEXITY_CATALOG = {
         "id": "B07", "code": "data_fragmentation", "category": "structural",
         "name": "Veri Parçalama",
         "description": "Tek kayıt birden fazla satır veya bloğa bölünür",
-        "applicable_formats": _STRUCTURAL_FORMATS + ["docx"],
+        "applicable_formats": _STRUCTURAL_FORMATS + ["docx", "parquet", "xls", "odb"],
         "severity": "medium",
         "ground_truth_impact": "value_unchanged",
     },

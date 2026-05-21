@@ -54,7 +54,15 @@ synthetic-data-generator/
 │   │   ├── text_generator.py        # .txt .csv .log
 │   │   ├── structured_generator.py  # .json .xml .yaml
 │   │   ├── office_generator.py      # .docx .xlsx .pdf
-│   │   └── code_generator.py        # .py .js .sql .env .ini
+│   │   ├── code_generator.py        # .py .js .sql .env .ini
+│   │   ├── image_generator.py       # .png .jpeg
+│   │   ├── markup_generator.py      # .java .html .css .md
+│   │   ├── data_generator.py        # .parquet .xls .odb
+│   │   ├── presentation_generator.py # .pptx .ppt .msg .pub
+│   │   ├── archive_generator.py     # .zip .rar .tar
+│   │   ├── email_generator.py       # .eml
+│   │   ├── cad_generator.py         # .dxf .dwg
+│   │   └── ebook_generator.py       # .epub
 │   └── validators/
 │       ├── __init__.py
 │       ├── output_validator.py
@@ -361,3 +369,21 @@ Her adım bittikten sonra bu tabloya işaret ekle:
 | 8 — CLI + Compare | ☐ | — |
 | 9 — Testler | ☐ | — |
 | 10 — Dokümantasyon | ☐ | — |
+| 11 — 21 Yeni Format Ekleme | ☑ | png,jpeg,java,html,css,md,parquet,xls,odb,pptx,ppt,msg,pub,zip,rar,tar,eml,dxf,dwg,epub |
+| 12 — Web Arayüzü (Flask + SocketIO) | ☑ | src/api/app.py, src/api/static/index.html, scripts/ui_server.py |
+
+---
+
+## Desteklenen Formatlar (Güncel — 35 format)
+
+| Kategori | Formatlar |
+|----------|-----------|
+| text | txt, csv, log, md |
+| code | py, js, java, html, css, sql, env, ini |
+| data | json, xml, yaml, parquet, xls, xlsx, odb |
+| office | docx, pdf, ppt, pptx, msg, pub |
+| image | png, jpeg |
+| archive | zip, rar, tar |
+| email | eml |
+| cad | dwg, dxf |
+| ebook | epub |
